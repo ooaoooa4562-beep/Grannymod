@@ -5,7 +5,7 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 /MemoryCaptures/
-*.csproj
+/*.csproj
 *.sln
 *.keystore
 *.jks
