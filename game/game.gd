@@ -288,7 +288,7 @@ func save():
 	var record=progress.snapshot()
 	record.loot={}
 	for obj in loot:
-		if is_instance_valid(obj) and obj!=player.held:
+		if is_instance_valid(obj) and obj!=player.held and not obj.has_meta("sealed"):
 			record.loot[obj.get_meta("id")]=[obj.position.x,obj.position.y,obj.position.z]
 	var file=FileAccess.open(save_path+".new",FileAccess.WRITE)
 	if not file:
@@ -456,6 +456,8 @@ func use(f):
 			elif site=="Gate":
 				refresh_gate()
 				sound("click",at,5)
+			elif site=="CutCache":
+				sound("snap",at,4)
 			elif site=="Dynamo":
 				sound("click",at,6)
 				hint(word("Part installed")+" "+word(id))
