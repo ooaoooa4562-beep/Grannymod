@@ -14,6 +14,14 @@ var autosave=0.0
 var save_path="user://ashwick3.json"
 var test_mode=false
 var front_exit=null
+var car_exit=null
+var car_cabin=null
+var car_shutter=null
+var car_stage=0 # 0: outside, 1: seated, 2: engine running
+var car_return=Transform3D.IDENTITY
+var car_eye_return=Transform3D.IDENTITY
+var car_lights=[]
+var car_motor: AudioStreamPlayer3D
 
 func _ready():
 	get_tree().quit_on_go_back=false
@@ -25,6 +33,10 @@ func _ready():
 	house.assemble(progress.world)
 	for fixture in house.fixtures:
 		if fixture.d.site=="Front":front_exit=fixture
+		if fixture.d.site=="Car":car_exit=fixture
+		if fixture.d.n=="Cabin":car_cabin=fixture
+		if fixture.d.site=="Shutter":car_shutter=fixture
+	setup_car()
 	for node in [player,keeper]:
 		node.game=self
 		add_child(node)
@@ -34,6 +46,95 @@ func _ready():
 	audio.setup(self)
 	add_child(ui)
 	ui.setup(self)
+
+func setup_car():
+	if car_exit==null:return
+	car_motor=AudioStreamPlayer3D.new()
+	car_motor.stream=load("res://Assets/Audio/engine.wav")
+	car_motor.unit_size=4
+	car_motor.max_distance=25
+	car_exit.body.add_child(car_motor)
+	car_motor.finished.connect(func():
+		if car_stage==2 and active:car_motor.play())
+	for side in [-1,1]:
+		var lamp=SpotLight3D.new()
+		lamp.position=Vector3(2.29,.75,.62*side)
+		lamp.rotation.y=-PI*.5
+		lamp.spot_range=14
+		lamp.spot_angle=28
+		lamp.light_energy=2.1
+		lamp.light_color=Color("ffddaf")
+		lamp.hide()
+		car_exit.body.add_child(lamp)
+		car_lights.append(lamp)
+
+func car_ready() -> bool:
+	return progress.ready("Car") and progress.blocking("Car")==""
+
+func shutter_clear() -> bool:
+	return car_shutter!=null and car_shutter.open and car_shutter.part!=null and car_shutter.part.position.y>=car_shutter.rest.origin.y+2.4
+
+func car_status() -> Array:
+	var checks=[]
+	for item in ["GarageKey","Battery","Petrol","Plug","Engine","CarKey","Gear"]:
+		checks.append([word(item),progress.installed.has(item)])
+	if progress.level>=3:checks.append([word("Workshop"),progress.ready("Workshop")])
+	if progress.level>=4:checks.append([word("Safe"),progress.ready("Safe")])
+	checks.append([word("Shutter"),shutter_clear()])
+	return checks
+
+func enter_car():
+	if car_exit==null or not car_ready():
+		hint(word("Car not ready"))
+		return
+	if player.held!=null:
+		hint(word("Drop item first"))
+		return
+	if car_stage!=0:return
+	car_return=player.global_transform
+	car_eye_return=player.eye.transform
+	car_stage=1
+	player.velocity=Vector3.ZERO
+	player.global_position=car_exit.body.global_position
+	player.eye.global_position=car_exit.body.to_global(Vector3(.35,1.26,.18))
+	player.eye.global_rotation=Vector3.ZERO
+	ui.reset_input()
+	sound("door",car_exit.body.global_position,5)
+	hint(word("Start engine"))
+
+func leave_car():
+	if car_stage==0:return
+	car_stage=0
+	if car_motor!=null:car_motor.stop()
+	for lamp in car_lights:lamp.hide()
+	player.global_transform=car_return
+	player.eye.transform=car_eye_return
+	player.velocity=Vector3.ZERO
+	ui.reset_input()
+
+func car_action(action):
+	if car_stage==0:return
+	if action=="Leave car":
+		leave_car()
+		return
+	if action!="Use":return
+	if car_stage==1:
+		if not car_ready():
+			hint(word("Car not ready"))
+			return
+		car_stage=2
+		for lamp in car_lights:lamp.show()
+		if DisplayServer.get_name()!="headless":
+			car_motor.volume_db=linear_to_db(maxf(.0001,settings.effects*.75))
+			car_motor.play()
+		keeper.hear(car_exit.body.global_position,32,8)
+		hint(word("Drive out") if shutter_clear() else word("Open garage shutter"))
+		return
+	if car_stage==2:
+		if not car_ready() or not shutter_clear():
+			hint(word("Open garage shutter"))
+			return
+		finish("Car")
 
 func word(value):
 	if settings.ru:return ru.get(value,value)
@@ -137,6 +238,7 @@ func begin(resume=false):
 
 func wake():
 	active=false
+	if car_stage!=0:leave_car()
 	keeper.begin()
 	player.respawn()
 	ui.page="film"
@@ -167,6 +269,8 @@ func front_status() -> Array:
 
 func label(f):
 	if f.d.site=="Front" and front_is_open():return word("Walk outside")
+	if f.d.site=="Car" and car_ready():return word("Enter car")
+	if f.d.n=="Cabin" and car_ready():return word("Enter car")
 	var title=word(f.d.n)
 	var todo=progress.needs(f.d.site)
 	if not todo.is_empty():return title+"  ·  "+word(todo[0])
@@ -182,6 +286,9 @@ func break_window(f):
 func use(f):
 	var site=f.d.site
 	var at=f.body.position
+	if f.d.n=="Cabin" and car_ready():
+		enter_car()
+		return
 	match f.d.kind:
 		"Hide":
 			player.hide_in(f)
@@ -217,12 +324,17 @@ func use(f):
 						hint(word("Lock removed"))
 					"Note":
 						hint(word("Code saved")+" "+progress.code("Front"))
+			elif site=="Car":
+				sound("click",at,5)
+				hint(word("Part installed")+" "+word(id))
 			elif site=="Alarm" and id=="Cutters":
 				sound("snap",at,3)
 				hint(word("Alarm disabled"))
 			else:sound("click",at,4)
 			save()
 			if site=="Memorial" and progress.ready(site):hint(word("Bonus"))
+			# Installing a final car part must not trigger the escape by itself.
+			if site=="Car":return
 	if not progress.needs(site).is_empty():
 		hint(label(f))
 		return
@@ -241,6 +353,9 @@ func use(f):
 				sound("door",at,10)
 				save()
 			hint(word("Walk outside"))
+			return
+		if site=="Car":
+			enter_car()
 			return
 		house.toggle(f,true)
 		finish(site)
@@ -314,6 +429,8 @@ func _notification(what):
 
 func finish(route):
 	if not active:return
+	if route=="Car" and (car_stage!=2 or not car_ready() or not shutter_clear()):return
+	if route=="" and car_stage!=0:leave_car()
 	active=false
 	ui.page="film"
 	ui.caption=""
@@ -325,12 +442,21 @@ func finish(route):
 		if not settings.gentle and settings.vibrate and OS.has_feature("android"):Input.vibrate_handheld(280)
 		sound("scare",start,0,0,.15 if settings.gentle else 1)
 		keeper.animate("Catch")
-	else:sound("engine" if route=="Car" else "door",start)
+	else:
+		if route=="Car":
+			if car_motor!=null:car_motor.stop()
+			sound("engine",car_exit.body.global_position)
+		else:sound("door",start)
+	var vehicle_start=Vector3.ZERO
+	var cabin_start=Vector3.ZERO
+	if route=="Car":
+		vehicle_start=car_exit.body.global_position
+		if car_cabin!=null:cabin_start=car_cabin.body.global_position
 	var elapsed=0.0
 	var scared=false
 	while elapsed<1:
 		await get_tree().process_frame
-		elapsed+=get_process_delta_time()/(1.8 if lost else 3.2)
+		elapsed+=get_process_delta_time()/(1.8 if lost else 4.5 if route=="Car" else 3.2)
 		var t=minf(1,elapsed)
 		match route:
 			"":
@@ -348,7 +474,13 @@ func finish(route):
 				eye.global_position=start+Vector3.BACK*6*t
 				eye.global_rotation=Vector3(.36*t,PI*(1-t*t),0)
 			"Car":
-				eye.global_position=start.lerp(Vector3(-8,-2.32,-10),minf(1,4*t))+Vector3.FORWARD*10*t*t
+				# Move the complete car through the actual raised garage shutter.
+				var travel=Vector3.FORWARD*12.0*t*t
+				car_exit.body.global_position=vehicle_start+travel
+				if car_cabin!=null:car_cabin.body.global_position=cabin_start+travel
+				if car_exit.has("wheels"):
+					for wheel in car_exit.wheels:wheel.rotate_object_local(Vector3.UP,get_process_delta_time()*(3.0+14.0*t))
+				eye.global_position=start+travel+Vector3.UP*.012*sin(t*65)
 				eye.global_rotation=Vector3.ZERO
 			"Tunnel":
 				eye.global_position=start+Vector3(0,1.4,5)*t
@@ -368,6 +500,9 @@ func finish(route):
 		tween.tween_property(eye,"rotation:z",1.1,.85)
 		tween.tween_property(ui,"fade",1.0,.5)
 		await tween.finished
+	if route=="Car":
+		car_stage=0
+		for lamp in car_lights:lamp.hide()
 	DirAccess.remove_absolute(save_path)
 	ui.caption="GAME OVER" if lost else word("Escaped")+"  /  "+word(route)
 	ui.page="result"
