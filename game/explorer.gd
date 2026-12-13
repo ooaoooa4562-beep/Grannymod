@@ -28,6 +28,7 @@ func _ready():
 	eye.near=.035
 	eye.far=76
 	eye.add_child(aim)
+	aim.enabled=true
 	aim.target_position=Vector3.FORWARD*2.65
 	aim.collision_mask=7
 	eye.add_child(light)
@@ -45,6 +46,8 @@ func respawn():
 	entering=0
 	leaving=false
 	velocity=Vector3.ZERO
+	slow=0.0
+	stride=0.0
 	duck(false)
 
 func duck(value):
@@ -104,6 +107,7 @@ func release(toss,place=false):
 	held=null
 
 func action(verb):
+	if not game.active:return
 	if game.car_stage!=0:
 		game.car_action(verb)
 		return
