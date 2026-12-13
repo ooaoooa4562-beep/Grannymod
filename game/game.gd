@@ -205,7 +205,7 @@ func gate_update():
 		return
 	if gate_stage==0 and absf(pos.x)<.84 and pos.z>=-.65 and pos.z<=1.2:
 		gate_stage=1
-	if gate_stage==1 and pos.z>1.2:
+	if gate_stage==1 and pos.z>1.2 and absf(pos.x)<1.05:
 		gate_stage=2
 		hint(word("Run along the road"))
 	if gate_stage==2 and pos.z>5.0:finish("Gate")
@@ -307,7 +307,8 @@ func begin(resume=false):
 		elif f.has("board"):f.board.visible=not progress.installed.has("Hammer")
 		if f.d.site=="Tunnel" and tunnel_is_open():house.toggle(f,true,true)
 		if f.d.site=="Gate" and gate_is_open():house.toggle(f,true,true)
-		if f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
+		if f.d.site=="Dynamo":house.toggle(f,gate_powered(),true)
+		elif f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
 	refresh_gate()
 	player.light.visible=progress.installed.has("Cells") and progress.installed.has("Torch")
 	audio.apply()
