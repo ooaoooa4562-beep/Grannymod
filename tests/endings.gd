@@ -178,6 +178,50 @@ func run():
 		g.queue_free()
 		await process_frame
 	await new_run(2)
+	# Verify the new optional puzzles without completing an escape route.
+	var upgrade=g.loot_upgrade
+	var well=g.loot.filter(func(o):return o.get_meta("slot",-1)==41)[0]
+	check(well.has_meta("sealed") and not well.visible,"well item hidden")
+	var well_f=upgrade.fixture("Well")
+	g.progress.installed["Crank"]=true
+	g.progress.installed["Rope"]=true
+	g.use(well_f)
+	check(g.progress.unlocked.has("WellRaised") and not well.has_meta("sealed"),"well item recovered")
+	var safe=g.loot.filter(func(o):return o.get_meta("slot",-1)==7)[0]
+	check(safe.has_meta("sealed"),"safe item inaccessible")
+	g.progress.installed["SafeKey"]=true
+	g.progress.installed["SafeCode"]=true
+	check(not g.progress.solve("Safe","0000"),"wrong safe code")
+	upgrade.refresh()
+	check(safe.has_meta("sealed"),"wrong code cannot reveal item")
+	check(g.progress.solve("Safe",g.progress.code("Safe")),"correct safe code")
+	g.use(upgrade.fixture("Safe"))
+	check(not safe.has_meta("sealed"),"safe item revealed")
+	var cupboard=g.loot.filter(func(o):return o.get_meta("slot",-1)==42)[0]
+	check(cupboard.has_meta("sealed"),"cupboard initially closed")
+	g.use(upgrade.fixture("Cupboard"))
+	check(not cupboard.has_meta("sealed"),"cupboard opens")
+	var cut=g.loot.filter(func(o):return o.get_meta("slot",-1)==43)[0]
+	check(cut.has_meta("sealed"),"cut cache initially locked")
+	g.progress.installed["Knife"]=true
+	g.use(upgrade.fixture("CutCache"))
+	check(not cut.has_meta("sealed"),"cut cache opened")
+	for id in ["ShotgunPartA","ShotgunPartB","ShotgunPartC"]:g.progress.installed[id]=true
+	g.use(upgrade.fixture("GunBench"))
+	check(upgrade.weapons.has("Shotgun"),"shotgun assembled")
+	g.progress.installed["WeaponKey"]=true
+	g.use(upgrade.fixture("WeaponBox"))
+	check(upgrade.weapons.has("Crossbow"),"crossbow unlocked")
+	check(upgrade.headshot_audio.stream!=null,"headshot audio")
+	g.keeper.banish()
+	check(not g.keeper.visible and g.keeper.collision_layer==0 and g.keeper.absent==120.0,"120 second absence")
+	g.keeper._physics_process(119.0)
+	check(not g.keeper.visible,"no early return")
+	g.keeper._physics_process(1.0)
+	check(g.keeper.visible and g.keeper.absent==0,"keeper returns")
+	g.queue_free()
+	await process_frame
+	await new_run(2)
 	g.progress.day=5
 	g.progress.installed={"Medal":true,"Bear":true}
 	g.finish("")
