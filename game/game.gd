@@ -13,6 +13,7 @@ var loot=[]
 var autosave=0.0
 var save_path="user://ashwick3.json"
 var test_mode=false
+var front_exit=null
 
 func _ready():
 	get_tree().quit_on_go_back=false
@@ -22,6 +23,8 @@ func _ready():
 	progress.level=int(settings.difficulty)
 	add_child(house)
 	house.assemble(progress.world)
+	for fixture in house.fixtures:
+		if fixture.d.site=="Front":front_exit=fixture
 	for node in [player,keeper]:
 		node.game=self
 		add_child(node)
@@ -123,7 +126,10 @@ func begin(resume=false):
 		if not progress.deal(randi()):return
 	spawn(record.get("loot",{}))
 	for f in house.fixtures:
-		if f.has("board"):f.board.visible=not progress.installed.has("Hammer")
+		if f.d.site=="Front":
+			refresh_front()
+			if front_is_open():house.toggle(f,true,true)
+		elif f.has("board"):f.board.visible=not progress.installed.has("Hammer")
 		if f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
 	player.light.visible=progress.installed.has("Cells") and progress.installed.has("Torch")
 	audio.apply()
@@ -142,7 +148,25 @@ func wake():
 	ui.resume()
 	save()
 
+func front_is_open() -> bool:
+	return progress.unlocked.has("FrontOpened") and progress.ready("Front") and progress.blocking("Front")==""
+
+func refresh_front():
+	if front_exit==null:return
+	if front_exit.has("board"):front_exit.board.visible=not progress.installed.has("Hammer")
+	if front_exit.has("front_lock"):front_exit.front_lock.visible=not progress.installed.has("MainKey")
+
+func front_status() -> Array:
+	var checks=[]
+	for item in ["MainKey","Hammer","Note","Cutters"]:
+		checks.append([word(item),progress.installed.has(item)])
+	checks.append([word("Code"),not progress.requires_code("Front")])
+	if progress.level>=3:checks.append([word("Fusebox"),progress.ready("Fusebox")])
+	if progress.level>=4:checks.append([word("Safe"),progress.ready("Safe")])
+	return checks
+
 func label(f):
+	if f.d.site=="Front" and front_is_open():return word("Walk outside")
 	var title=word(f.d.n)
 	var todo=progress.needs(f.d.site)
 	if not todo.is_empty():return title+"  ·  "+word(todo[0])
@@ -182,7 +206,21 @@ func use(f):
 			player.held.queue_free()
 			player.held=null
 			if id=="Hammer" and f.has("board"):f.board.hide()
-			sound("click",at,4)
+			if site=="Front":
+				refresh_front()
+				match id:
+					"Hammer":
+						sound("impact",at,20,6)
+						hint(word("Barricade removed"))
+					"MainKey":
+						sound("click",at,4)
+						hint(word("Lock removed"))
+					"Note":
+						hint(word("Code saved")+" "+progress.code("Front"))
+			elif site=="Alarm" and id=="Cutters":
+				sound("snap",at,3)
+				hint(word("Alarm disabled"))
+			else:sound("click",at,4)
 			save()
 			if site=="Memorial" and progress.ready(site):hint(word("Bonus"))
 	if not progress.needs(site).is_empty():
@@ -195,6 +233,14 @@ func use(f):
 		if progress.blocking(site)!="":
 			hint(label(f))
 			if site=="Front" and not progress.ready("Alarm"):sound("alarm",at,35,8)
+			return
+		if site=="Front":
+			if not front_is_open():
+				progress.unlocked["FrontOpened"]=true
+				house.toggle(f,true)
+				sound("door",at,10)
+				save()
+			hint(word("Walk outside"))
 			return
 		house.toggle(f,true)
 		finish(site)
@@ -233,6 +279,11 @@ func hazards(dt):
 
 func _physics_process(dt):
 	if not active:return
+	if front_exit!=null and front_is_open() and front_exit.open:
+		var local_pos=front_exit.base.affine_inverse()*player.position
+		if absf(local_pos.x)<1.05 and absf(local_pos.y)<.6 and local_pos.z<-.85 and local_pos.z> -3.0:
+			finish("Front")
+			return
 	hazards(dt)
 	for obj in loot+house.crates:
 		if not is_instance_valid(obj) or obj.freeze or obj.sleeping:continue
@@ -291,7 +342,7 @@ func finish(route):
 						keeper.animate("Scare")
 						scared=true
 			"Front":
-				eye.global_position=start+Vector3(0,.06*sin(t*28),-6*t)
+				eye.global_position=start+Vector3(0,.04*sin(t*22),-3.6*t)
 				eye.global_rotation=Vector3.ZERO
 			"Gate":
 				eye.global_position=start+Vector3.BACK*6*t
