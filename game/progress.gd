@@ -73,12 +73,20 @@ func deal(number):
 			var swap=deck[i]
 			deck[i]=deck[j]
 			deck[j]=swap
+		# Every important cache contains an item, with its own prerequisites.
+		for slot in [7,41,42,43]:
+			if deck[slot]=="":
+				for j in deck.size():
+					if j not in [7,41,42,43] and deck[j]!="":
+						deck[slot]=deck[j]
+						deck[j]=""
+						break
 		if reachable(deck): return true
 	push_error("Invalid Ashwick layout")
 	return false
 
 func snapshot():
-	return {"seed":session_seed,"level":level,"day":day,"installed":installed,"codes":unlocked}
+	return {"seed":session_seed,"level":level,"day":day,"installed":installed,"codes":unlocked,"layout":deck.duplicate()}
 
 func restore(record):
 	for key in ["seed","level","day","installed","codes"]:
@@ -87,4 +95,10 @@ func restore(record):
 	day=int(record.day)
 	installed=record.installed
 	unlocked=record.codes
-	return day in range(1,7) and level in range(6) and deal(int(record.seed))
+	if day not in range(1,7) or level not in range(6):return false
+	session_seed=int(record.seed)
+	var previous_layout=record.get("layout",[])
+	if previous_layout.size()==world.locks.size() and reachable(previous_layout):
+		deck=previous_layout.duplicate()
+		return true
+	return deal(session_seed)
