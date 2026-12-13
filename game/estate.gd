@@ -210,6 +210,7 @@ func assemble(layout,bake=false):
 			var relative=host.transform.affine_inverse()*t
 			var mesh=visual(host,d,relative)
 			if d.n=="Barricade": bodies[host].board=mesh
+			if d.n=="Lock" and bodies.has(host) and bodies[host].d.site=="Front": bodies[host].front_lock=mesh
 			if d.l!=2 and d.n not in ["Static","Barricade"]:
 				collision(host,relative,vec(d.s))
 			if bodies.has(host) and (bodies[host].d.kind in ["Hide","Television"] or bodies[host].d.site=="Car"):
