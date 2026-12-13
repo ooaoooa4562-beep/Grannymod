@@ -148,5 +148,14 @@
   "Lock removed": "Замок открыт",
   "Code saved": "Код записан:",
   "Alarm disabled": "Сигнализация отключена",
-  "Front escape": "Побег через дверь"
+  "Front escape": "Побег через дверь",
+  "Car not ready": "Машина не готова",
+  "Drop item first": "Сначала положите предмет",
+  "Start engine": "Завести двигатель",
+  "Drive out": "Выехать",
+  "Open garage shutter": "Откройте ворота гаража",
+  "Enter car": "Сесть в машину",
+  "Leave car": "Выйти из машины",
+  "Part installed": "Установлено:",
+  "Car escape": "Побег на машине"
 }
