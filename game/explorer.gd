@@ -62,6 +62,10 @@ func hide_in(f):
 
 func acquire(obj):
 	if held!=null:return
+	if obj.has_meta("sealed"):
+		if not game.test_mode:return
+		obj.remove_meta("sealed")
+		obj.show()
 	var id=obj.get_meta("id")
 	game.sound("click",position,1)
 	if id in ["Cells","Torch"]:
@@ -109,6 +113,7 @@ func action(verb):
 			game.sound("rustle",position,3)
 		return
 	match verb:
+		"Fire":game.loot_upgrade.fire()
 		"Crouch":
 			if not crouch or not game.ray(position+Vector3.UP,position+Vector3.UP*1.78,7):duck(not crouch)
 		"Throw":release(true)
