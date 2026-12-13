@@ -8,6 +8,11 @@ const LEVELS=["Low","Medium","High","Ultra"]
 var game
 var page="splash"
 var previous="home"
+var audio_previous="settings"
+var volume_drag=""
+var volume_finger=-2
+var volume_tracks={}
+const VOLUME_FIELDS={"Background music":"background_music","Chase music":"chase_music","Menu music":"music","Effects":"effects"}
 var notice=""
 var until=0
 var caption=""
@@ -78,6 +83,7 @@ func finish_intro():
 func _process(dt):
 	if not game:return
 	clock+=dt
+	if get_tree().paused:game.audio.update_music()
 	if page=="intro_video":
 		intro_clock+=dt
 		# Fail-safe for broken video streams; normal transition uses finished.
@@ -112,6 +118,8 @@ func reset_input():
 	fingers.clear()
 	running=false
 	buttons.clear()
+	volume_drag=""
+	volume_finger=-2
 
 func pause():
 	game.active=false
@@ -135,6 +143,7 @@ func keypad(f):
 
 func _input(e):
 	if not game:return
+	if page=="audio_settings" and volume_input(e):return
 	if page in ["splash","intro_video"]:
 		if intro_clock>=2.0:
 			if e is InputEventKey and e.pressed and not e.echo:finish_intro()
@@ -144,6 +153,9 @@ func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
 			if game.active:pause()
+			elif page=="audio_settings":
+				persist_volume()
+				page=audio_previous
 			elif get_tree().paused:resume()
 			elif page!="film":page="home"
 		elif game.active:
@@ -164,6 +176,55 @@ func _input(e):
 		match fingers.get(e.index,""):
 			"stick":axis=((e.position-center)/92).limit_length()
 			"look":look+=e.relative
+
+func persist_volume():
+	if game.test_mode:return
+	var file=FileAccess.open("user://controls.json",FileAccess.WRITE)
+	if file:file.store_string(JSON.stringify(game.settings))
+
+func set_volume(field:String,amount:float):
+	if not VOLUME_FIELDS.has(field):return
+	game.settings[VOLUME_FIELDS[field]]=clampf(amount,0.0,1.0)
+	game.audio.update_music()
+
+func volume_at(field:String,point:Vector2):
+	var track:Rect2=volume_tracks[field]
+	set_volume(field,(point.x-track.position.x)/track.size.x)
+
+func volume_input(e):
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			for field in volume_tracks:
+				if volume_tracks[field].grow(18).has_point(e.position):
+					volume_drag=field
+					volume_finger=e.index
+					volume_at(field,e.position)
+					return true
+		elif volume_drag!="" and volume_finger==e.index:
+			persist_volume()
+			volume_drag=""
+			volume_finger=-2
+			return true
+	if e is InputEventScreenDrag and volume_drag!="" and volume_finger==e.index:
+		volume_at(volume_drag,e.position)
+		return true
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			for field in volume_tracks:
+				if volume_tracks[field].grow(18).has_point(e.position):
+					volume_drag=field
+					volume_finger=-1
+					volume_at(field,e.position)
+					return true
+		elif volume_drag!="" and volume_finger==-1:
+			persist_volume()
+			volume_drag=""
+			volume_finger=-2
+			return true
+	if e is InputEventMouseMotion and volume_drag!="" and volume_finger==-1:
+		volume_at(volume_drag,e.position)
+		return true
+	return false
 
 func press(point,index):
 	for key in buttons:
@@ -199,8 +260,14 @@ func click(key):
 		"Settings":
 			previous=page
 			page="settings"
+		"Audio settings":
+			audio_previous=page
+			page="audio_settings"
 		"Back":
 			if page=="code":resume()
+			elif page=="audio_settings":
+				persist_volume()
+				page=audio_previous
 			else:page=previous if page=="settings" else "home"
 		"How to play":page="help"
 		"Credits","Extras","Difficulty":page=key.to_lower()
@@ -364,15 +431,32 @@ func _draw():
 		if page!="pause":button("Back",39,40,195)
 		match page:
 			"pause":
-				for i in 3:button(["Resume","Settings","Save & menu"][i],x-170,y-146+i*83,340,68)
-				text(clues(),x,y+168,24,GOLD,true)
+				for i in 4:button(["Resume","Settings","Audio settings","Save & menu"][i],x-170,y-175+i*78,340,64)
+				text(clues(),x,y+175,24,GOLD,true)
 			"difficulty":
 				for i in 6:button(game.progress.MODES[i],x-180,y-252+i*84,360,65,"",i==opt.difficulty)
 			"settings":
-				var fields={"Quality":game.word(LEVELS[int(opt.quality)]),"FPS":opt.fps,"Shadows":game.word(LEVELS[int(opt.shadows)]),"Textures":game.word(LEVELS[int(opt.textures)]),"Render":opt.scale,"Sensitivity":opt.sensitivity,"Buttons":opt.size,"Music":opt.music,"Effects":opt.effects,"Language":"Русский" if opt.ru else "English","Vibration":game.word("On" if opt.vibrate else "Off"),"Gentle scares":game.word("On" if opt.gentle else "Off")}
+				var fields={"Quality":game.word(LEVELS[int(opt.quality)]),"FPS":opt.fps,"Shadows":game.word(LEVELS[int(opt.shadows)]),"Textures":game.word(LEVELS[int(opt.textures)]),"Render":opt.scale,"Sensitivity":opt.sensitivity,"Buttons":opt.size,"Audio settings":"","Effects":opt.effects,"Language":"Русский" if opt.ru else "English","Vibration":game.word("On" if opt.vibrate else "Off"),"Gentle scares":game.word("On" if opt.gentle else "Off")}
 				var i=0
 				for key in fields:
 					button(key,x-493+500*(i%2),y-209+floori(i*.5)*84,478,67,game.word(key)+"    /    "+str(fields[key]))
+					i+=1
+			"audio_settings":
+				text(game.word("Audio settings"),x,102,40,IVORY,true)
+				volume_tracks.clear()
+				var i=0
+				for field in VOLUME_FIELDS:
+					var gain=float(opt.get(VOLUME_FIELDS[field],.35))
+					var yy=174+i*105
+					var left=x-minf(280,size.x*.32)
+					var width=minf(560,size.x*.64)
+					text(game.word(field),left,yy,24,IVORY)
+					text(str(roundi(gain*100))+"%",left+width-70,yy,24,GOLD)
+					var track=Rect2(left,yy+19,width,13)
+					volume_tracks[field]=track
+					draw_rect(track,SHADOW)
+					draw_rect(Rect2(track.position,Vector2(width*gain,13)),GOLD)
+					draw_circle(Vector2(left+width*gain,yy+25.5),12,IVORY)
 					i+=1
 			"code":
 				text(digits.rpad(4,"_"),x,94,48,IVORY,true)
