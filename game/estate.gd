@@ -192,6 +192,13 @@ func assemble(layout,bake=false):
 			f.rest=t
 			bodies[host]=f
 			if d.n=="Static": host.visible=false
+		# The original wheel meshes are siblings of the Car fixture.
+		# Attach them to its moving body instead of the static house batches.
+		if p>=0 and d.has("m") and d.n=="Turned" and data.nodes[p].n=="Hearth estate":
+			for fixture in fixtures:
+				if fixture.d.site=="Car":
+					host=fixture.body
+					break
 		owners.append(host)
 		if not d.has("m"): continue
 		if d.l==9:
@@ -209,6 +216,13 @@ func assemble(layout,bake=false):
 		elif host!=null:
 			var relative=host.transform.affine_inverse()*t
 			var mesh=visual(host,d,relative)
+			if bodies.has(host) and bodies[host].d.site=="Car":
+				if d.n=="Turned": 
+					if not bodies[host].has("wheels"):bodies[host].wheels=[]
+					bodies[host].wheels.append(mesh)
+				if d.n=="Lamp" and d.m=="Amber":
+					if not bodies[host].has("headlights"):bodies[host].headlights=[]
+					bodies[host].headlights.append(mesh)
 			if d.n=="Barricade": bodies[host].board=mesh
 			if d.n=="Lock" and bodies.has(host) and bodies[host].d.site=="Front": bodies[host].front_lock=mesh
 			if d.l!=2 and d.n not in ["Static","Barricade"]:
