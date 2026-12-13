@@ -14,6 +14,11 @@ var autosave=0.0
 var save_path="user://ashwick3.json"
 var test_mode=false
 var front_exit=null
+var gate_exit=null
+var gate_dynamo=null
+var gate_shed=null
+var gate_stage=0
+var gate_signal: OmniLight3D
 var tunnel_exit=null
 var tunnel_hatch=null
 var tunnel_stage=0
@@ -36,12 +41,16 @@ func _ready():
 	house.assemble(progress.world)
 	for fixture in house.fixtures:
 		if fixture.d.site=="Front":front_exit=fixture
+		if fixture.d.site=="Gate":gate_exit=fixture
+		if fixture.d.site=="Dynamo":gate_dynamo=fixture
+		if fixture.d.site=="Shed":gate_shed=fixture
 		if fixture.d.site=="Tunnel":tunnel_exit=fixture
 		if fixture.d.site=="Hatch" and fixture.d.kind=="Door":tunnel_hatch=fixture
 		if fixture.d.site=="Car":car_exit=fixture
 		if fixture.d.n=="Cabin":car_cabin=fixture
 		if fixture.d.site=="Shutter":car_shutter=fixture
 	setup_car()
+	setup_gate()
 	for node in [player,keeper]:
 		node.game=self
 		add_child(node)
@@ -141,6 +150,66 @@ func car_action(action):
 			return
 		finish("Car")
 
+func setup_gate():
+	if gate_exit==null:return
+	gate_signal=OmniLight3D.new()
+	gate_signal.position=Vector3(.72,2.35,-.22)
+	gate_signal.omni_range=3.5
+	gate_signal.light_energy=.65
+	gate_exit.body.add_child(gate_signal)
+	var indicator=MeshInstance3D.new()
+	indicator.mesh=SphereMesh.new()
+	indicator.mesh.radius=.065
+	indicator.mesh.height=.13
+	indicator.position=gate_signal.position
+	var mat=StandardMaterial3D.new()
+	mat.emission_enabled=true
+	indicator.material_override=mat
+	gate_exit.body.add_child(indicator)
+	gate_exit.indicator=indicator
+	refresh_gate()
+
+func gate_powered() -> bool:
+	return progress.ready("Dynamo") and progress.unlocked.has("DynamoStarted")
+
+func gate_is_open() -> bool:
+	return progress.unlocked.has("GateOpened") and progress.ready("Gate") and progress.blocking("Gate")=="" and gate_powered()
+
+func refresh_gate():
+	if gate_exit==null:return
+	if gate_exit.has("gate_lock"):gate_exit.gate_lock.visible=not progress.installed.has("GateKey")
+	if gate_signal!=null:
+		var color=Color("88d89b") if gate_powered() else Color("b63d30")
+		gate_signal.light_color=color
+		var mat=gate_exit.indicator.material_override
+		mat.albedo_color=color
+		mat.emission=color
+		mat.emission_energy_multiplier=1.5
+
+func gate_status() -> Array:
+	var checks=[]
+	for item in ["ShedKey","Scrap","Plank","GateKey"]:checks.append([word(item),progress.installed.has(item)])
+	checks.append([word("Generator running"),gate_powered()])
+	if progress.level>=3:checks.append([word("Well"),progress.ready("Well")])
+	if progress.level>=4:checks.append([word("Safe"),progress.ready("Safe")])
+	checks.append([word("Gate opened"),gate_is_open()])
+	return checks
+
+func gate_update():
+	if gate_exit==null or not gate_is_open() or not gate_exit.open:
+		gate_stage=0
+		return
+	var pos=gate_exit.base.affine_inverse()*player.position
+	if absf(pos.y)>.6 or absf(pos.x)>3.4 or pos.z< -3.0:
+		gate_stage=0
+		return
+	if gate_stage==0 and absf(pos.x)<.84 and pos.z>=-.65 and pos.z<=1.2:
+		gate_stage=1
+	if gate_stage==1 and pos.z>1.2:
+		gate_stage=2
+		hint(word("Run along the road"))
+	if gate_stage==2 and pos.z>5.0:finish("Gate")
+
 func word(value):
 	if settings.ru:return ru.get(value,value)
 	return value.capitalize()
@@ -237,7 +306,9 @@ func begin(resume=false):
 			if front_is_open():house.toggle(f,true,true)
 		elif f.has("board"):f.board.visible=not progress.installed.has("Hammer")
 		if f.d.site=="Tunnel" and tunnel_is_open():house.toggle(f,true,true)
+		if f.d.site=="Gate" and gate_is_open():house.toggle(f,true,true)
 		if f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
+	refresh_gate()
 	player.light.visible=progress.installed.has("Cells") and progress.installed.has("Torch")
 	audio.apply()
 	wake()
@@ -245,6 +316,7 @@ func begin(resume=false):
 func wake():
 	active=false
 	tunnel_stage=0
+	gate_stage=0
 	if car_stage!=0:leave_car()
 	keeper.begin()
 	player.respawn()
@@ -305,6 +377,9 @@ func tunnel_update():
 		finish("Tunnel")
 
 func label(f):
+	if f.d.site=="Gate" and gate_is_open():return word("Run along the road")
+	if f.d.site=="Gate" and progress.ready("Dynamo") and not gate_powered():return word("Start generator")
+	if f.d.site=="Dynamo" and progress.ready("Dynamo"):return word("Generator running" if gate_powered() else "Start generator")
 	if f.d.site=="Tunnel" and tunnel_is_open():return word("Follow the tunnel")
 	if f.d.site=="Front" and front_is_open():return word("Walk outside")
 	if f.d.site=="Car" and car_ready():return word("Enter car")
@@ -362,6 +437,12 @@ func use(f):
 						hint(word("Lock removed"))
 					"Note":
 						hint(word("Code saved")+" "+progress.code("Front"))
+			elif site=="Gate":
+				refresh_gate()
+				sound("click",at,5)
+			elif site=="Dynamo":
+				sound("click",at,6)
+				hint(word("Part installed")+" "+word(id))
 			elif site=="Tunnel" or site=="Hatch":
 				sound("click",at,7)
 				hint(word("Part installed")+" "+word(id))
@@ -375,12 +456,22 @@ func use(f):
 			save()
 			if site=="Memorial" and progress.ready(site):hint(word("Bonus"))
 			# Installing a final car part must not trigger the escape by itself.
-			if site=="Car":return
+			if site in ["Car","Dynamo"]:return
 	if not progress.needs(site).is_empty():
 		hint(label(f))
 		return
 	if progress.requires_code(site):
 		ui.keypad(f)
+		return
+	if site=="Dynamo":
+		if not gate_powered():
+			progress.unlocked["DynamoStarted"]=true
+			house.toggle(f,true)
+			refresh_gate()
+			sound("engine",at,28,7)
+			save()
+			hint(word("Generator running"))
+		else:hint(word("Generator running"))
 		return
 	if progress.EXITS.has(site):
 		if progress.blocking(site)!="":
@@ -405,6 +496,17 @@ func use(f):
 				sound("door",at,13,5)
 				save()
 			hint(word("Follow the tunnel"))
+			return
+		if site=="Gate":
+			if not gate_powered():
+				hint(word("Start generator"))
+				return
+			if not gate_is_open():
+				progress.unlocked["GateOpened"]=true
+				house.toggle(f,true)
+				sound("door",at,18,6)
+				save()
+			hint(word("Run along the road"))
 			return
 		house.toggle(f,true)
 		finish(site)
@@ -446,6 +548,8 @@ func _physics_process(dt):
 	if not active:return
 	tunnel_update()
 	if not active:return
+	gate_update()
+	if not active:return
 	if front_exit!=null and front_is_open() and front_exit.open:
 		var local_pos=front_exit.base.affine_inverse()*player.position
 		if absf(local_pos.x)<1.05 and absf(local_pos.y)<.6 and local_pos.z<-.85 and local_pos.z> -3.0:
@@ -483,6 +587,7 @@ func finish(route):
 	if not active:return
 	if route=="Car" and (car_stage!=2 or not car_ready() or not shutter_clear()):return
 	if route=="Tunnel" and (tunnel_stage!=2 or not tunnel_is_open() or player.position.z<=42.0):return
+	if route=="Gate" and (gate_stage!=2 or not gate_is_open() or player.position.z<=39.0):return
 	if route=="" and car_stage!=0:leave_car()
 	active=false
 	ui.page="film"
@@ -524,8 +629,8 @@ func finish(route):
 				eye.global_position=start+Vector3(0,.04*sin(t*22),-3.6*t)
 				eye.global_rotation=Vector3.ZERO
 			"Gate":
-				eye.global_position=start+Vector3.BACK*6*t
-				eye.global_rotation=Vector3(.36*t,PI*(1-t*t),0)
+				eye.global_position=start+Vector3(0,.035*sin(t*28),3.0*t)
+				eye.global_rotation=Vector3(.12*sin(t*PI),PI*(1.0-smoothstep(.2,.8,t)),0)
 			"Car":
 				# Move the complete car through the actual raised garage shutter.
 				var travel=Vector3.FORWARD*12.0*t*t
