@@ -34,8 +34,43 @@ func run():
 				check(g.progress.installed.has(id),id)
 			if site=="Front":
 				check(g.ui.page=="code","front keypad")
+				for digit in "0000":g.ui.click(digit)
+				g.ui.click("OK")
+				check(g.ui.page=="code" and not g.progress.unlocked.has("Front"),"wrong code rejected")
 				for digit in g.progress.code(site):g.ui.click(digit)
 				g.ui.click("OK")
+		if ending=="Front":
+			check(g.active and g.front_is_open() and route.open,"front open without instant victory")
+			check(not route.board.visible and not route.front_lock.visible,"physical obstacles removed")
+			var saved=JSON.parse_string(FileAccess.get_file_as_string(FILE))
+			var restored=load("res://game/progress.gd").new()
+			check(restored.restore(saved) and restored.unlocked.has("FrontOpened"),"front opening saved")
+			for rank in [3,4,5]:
+				g.progress.level=rank
+				check(not g.front_is_open(),"higher difficulty requires fusebox")
+				g.progress.installed["Fuse"]=true
+				g.progress.installed["Pliers"]=true
+				if rank>=4:
+					check(not g.front_is_open(),"higher difficulty requires safe")
+					g.progress.installed["SafeKey"]=true
+					g.progress.installed["SafeCode"]=true
+					check(g.progress.solve("Safe",g.progress.code("Safe")),"safe code")
+				check(g.front_is_open(),"higher difficulty front cleared")
+				for item in ["Fuse","Pliers","SafeKey","SafeCode"]:g.progress.installed.erase(item)
+				g.progress.unlocked.erase("Safe")
+			g.progress.level=0
+			await create_timer(.7).timeout
+			# Enter the porch by actual CharacterBody3D movement, not by calling finish.
+			g.player.position=route.base.origin+Vector3(0,.05,1.6)
+			g.player.rotation=Vector3.ZERO
+			g.player.eye.rotation=Vector3.ZERO
+			g.player.velocity=Vector3.ZERO
+			g.ui.axis=Vector2(0,-1)
+			for frame in 180:
+				await physics_frame
+				if not g.active:break
+			g.ui.axis=Vector2.ZERO
+			check(not g.active and g.player.position.z<route.base.origin.z-.85,"crossed front threshold")
 		check(g.ui.page=="film","cinematic "+ending)
 		await create_timer(3.6).timeout
 		check(g.ui.page=="result" and not FileAccess.file_exists(FILE),"result "+ending)
