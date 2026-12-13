@@ -201,6 +201,12 @@ func assemble(layout,bake=false):
 					break
 		owners.append(host)
 		if not d.has("m"): continue
+		# Split the original orchard floor so the new tunnel ramp has a real opening.
+		if p>=0 and data.nodes[p].n=="Orchard" and d.n=="Joinery" and t.origin.is_equal_approx(Vector3(8,-.16,30)) and vec(d.s).is_equal_approx(Vector3(4,.32,8)):
+			tunnel_block(Vector3(6.45,-.16,30),Vector3(.9,.32,8),"Moss")
+			tunnel_block(Vector3(9.55,-.16,30),Vector3(.9,.32,8),"Moss")
+			tunnel_block(Vector3(8,-.16,26.25),Vector3(2.2,.32,.5),"Moss")
+			continue
 		if d.l==9:
 			var crate=RigidBody3D.new()
 			crate.mass=5
@@ -231,8 +237,38 @@ func assemble(layout,bake=false):
 				host.collision_layer=1
 		else: structure(d,t)
 	trim()
+	build_tunnel()
 	flush()
 	if not bake: region.navigation_mesh=load(nav_path)
+
+func tunnel_block(pos:Vector3,size:Vector3,mat:String,angle:float=0.0,decor:bool=false):
+	structure({"n":"Tunnel masonry","shape":"Cube","m":mat,"s":[size.x,size.y,size.z],"l":2 if decor else 0},Transform3D(Basis(Vector3.RIGHT,angle),pos))
+
+func build_tunnel():
+	# The doorway at (8,0,26.2) leads into a six-metre ramp and a covered passage.
+	# Floor top drops from zero to -2.7, leaving standing clearance under the yard.
+	var angle=atan2(2.7,6.0)
+	tunnel_block(Vector3(8,-1.46,29.5),Vector3(2.2,.24,sqrt(36.0+7.29)), "Plaster",angle)
+	tunnel_block(Vector3(8,-2.82,38.15),Vector3(2.2,.24,11.3),"Plaster")
+	for side in [-1,1]:
+		tunnel_block(Vector3(8+side*1.16,-.9,29.5),Vector3(.28,3.7,6.0),"Plaster")
+		tunnel_block(Vector3(8+side*1.16,-1.49,38.15),Vector3(.28,2.6,11.3),"Plaster")
+	tunnel_block(Vector3(8,-.13,38.15),Vector3(2.55,.26,11.3),"Plaster")
+	# Low crossbeam: clearance 1.2 m; standing player must crouch.
+	tunnel_block(Vector3(8,-1.27,36.0),Vector3(2.2,.46,.72),"Rust")
+	tunnel_block(Vector3(8,-1.49,43.65),Vector3(2.5,2.6,.25),"Plaster")
+	for z in [33.5,37.6,41.0]:
+		tunnel_block(Vector3(8.85,-.49,z),Vector3(.24,.18,.3),"Amber",0,true)
+		if not baking:
+			var lamp=OmniLight3D.new()
+			lamp.position=Vector3(8.68,-.65,z)
+			lamp.light_color=Color("ffc788")
+			lamp.light_energy=.7
+			lamp.omni_range=5
+			add_child(lamp)
+	for z in [34.0,38.0,42.0]:
+		for side in [-1,1]:
+			tunnel_block(Vector3(8+side*.98,-1.5,z),Vector3(.16,2.35,.2),"Rust",0,true)
 
 func toggle(f,opened,instant=false):
 	f.open=opened
