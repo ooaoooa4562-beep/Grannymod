@@ -157,5 +157,10 @@
   "Enter car": "Сесть в машину",
   "Leave car": "Выйти из машины",
   "Part installed": "Установлено:",
-  "Car escape": "Побег на машине"
+  "Car escape": "Побег на машине",
+  "Tunnel opened": "Тоннель открыт",
+  "Follow the tunnel": "Спускайтесь в тоннель",
+  "Crouch under the beam": "Присядьте под балкой",
+  "Keep going": "Продолжайте идти",
+  "Tunnel escape": "Побег через тоннель"
 }
