@@ -138,6 +138,12 @@ func run():
 	g.test_mode=true
 	g.save_path="user://trailer-only.json"
 	root.add_child(g)
+	p=g.player
+	k=g.keeper
+	if not is_instance_valid(p) or not is_instance_valid(k):
+		printerr("CAPTURE FAILED: missing player or Keeper")
+		quit(2)
+		return
 	if g.ui.page in ["splash","intro_video"]:g.ui.finish_intro()
 	g.settings.difficulty=2
 	g.settings.quality=3
@@ -192,6 +198,7 @@ func run():
 			6:
 				var offset=Vector3(.12,1.5,lerpf(2.8,1.25,(t-47)/5.0))
 				point_camera(k.position+offset,k.position+Vector3.UP*1.55)
+		if frame%FPS==0:print("CAPTURE progress ",frame/FPS," / ",SECONDS," seconds")
 		await process_frame
 	print("TRAILER_CAPTURE_COMPLETE frames=",SECONDS*FPS," chase_frames=",chase_frames)
 	quit(0 if chase_frames>=FPS else 2)
