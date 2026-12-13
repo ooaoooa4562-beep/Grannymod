@@ -179,6 +179,7 @@ func run():
 		await process_frame
 	await new_run(2)
 	# Verify the new optional puzzles without completing an escape route.
+	g.keeper.mute=30.0
 	var upgrade=g.loot_upgrade
 	var well=g.loot.filter(func(o):return o.get_meta("slot",-1)==41)[0]
 	check(well.has_meta("sealed") and not well.visible,"well item hidden")
@@ -186,6 +187,8 @@ func run():
 	g.progress.installed["Crank"]=true
 	g.progress.installed["Rope"]=true
 	g.use(well_f)
+	check(well.has_meta("sealed"),"bucket must finish rising before pickup")
+	await create_timer(1.0).timeout
 	check(g.progress.unlocked.has("WellRaised") and not well.has_meta("sealed"),"well item recovered")
 	var safe=g.loot.filter(func(o):return o.get_meta("slot",-1)==7)[0]
 	check(safe.has_meta("sealed"),"safe item inaccessible")
@@ -213,6 +216,31 @@ func run():
 	g.use(upgrade.fixture("WeaponBox"))
 	check(upgrade.weapons.has("Crossbow"),"crossbow unlocked")
 	check(upgrade.headshot_audio.stream!=null,"headshot audio")
+	# Actual game ray hits against the Keeper's collision body.
+	g.player.acquire(upgrade.weapons["Shotgun"])
+	g.player.position=Vector3(0,.05,-11)
+	g.player.rotation=Vector3.ZERO
+	g.keeper.position=Vector3(0,.05,-8)
+	g.keeper.rotation=Vector3.ZERO
+	g.keeper.state="Idle"
+	g.keeper.timer=30.0
+	await physics_frame
+	await physics_frame
+	g.player.eye.look_at(g.keeper.position+Vector3.UP*.9)
+	upgrade.fire()
+	check(g.keeper.absent==120.0 and upgrade.special_hits==0 and upgrade.notice_left==5.0,"body hit without special effect")
+	# Return the NPC and reset cooldown, then check the separate headshot path.
+	g.keeper._physics_process(120.0)
+	g.keeper.position=Vector3(0,.05,-8)
+	g.keeper.state="Idle"
+	g.keeper.timer=30.0
+	g.keeper.mute=30.0
+	upgrade.cooldown=0.0
+	await physics_frame
+	await physics_frame
+	g.player.eye.look_at(g.keeper.face())
+	upgrade.fire()
+	check(upgrade.special_hits==1 and g.keeper.absent==120.0,"headshot uses special effect")
 	g.keeper.banish()
 	check(not g.keeper.visible and g.keeper.collision_layer==0 and g.keeper.absent==120.0,"120 second absence")
 	g.keeper._physics_process(119.0)
