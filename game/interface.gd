@@ -147,11 +147,11 @@ func _input(e):
 			elif get_tree().paused:resume()
 			elif page!="film":page="home"
 		elif game.active:
-			var keys={KEY_E:"Use",KEY_Q:"Throw",KEY_F:"Place",KEY_C:"Crouch"}
+			var keys={KEY_E:"Use",KEY_Q:"Throw",KEY_F:"Place",KEY_C:"Crouch",KEY_R:"Fire"}
 			if keys.has(e.keycode):game.player.action(keys[e.keycode])
 	if e is InputEventMouseMotion and game.active:look+=e.relative*.65
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-		if game.active:game.player.action("Use")
+		if game.active:game.player.action("Fire" if game.loot_upgrade.held_weapon() else "Use")
 		else:press(e.position,-1)
 	if e is InputEventScreenTouch:
 		if e.pressed:press(e.position,e.index)
@@ -291,7 +291,7 @@ func _draw():
 		draw_circle(size*.5,3,IVORY)
 		text(p.prompt,x,y+54,23,IVORY,true)
 		text(game.word("Day")+"  "+str(game.progress.day),42,53)
-		if p.held:text(game.word(p.held.get_meta("id")),42,87,24,GOLD)
+		if p.held:text(game.word(p.held.get_meta("id"))+("  /  "+str(game.loot_upgrade.ammo()) if game.loot_upgrade.held_weapon() else ""),42,87,24,GOLD)
 		if game.front_exit!=null and p.position.distance_to(game.front_exit.base.origin)<3.5:
 			var rows=game.front_status()
 			var panel_x=size.x*.5-146
@@ -334,6 +334,7 @@ func _draw():
 				draw_circle(center+axis*83,39,Color(IVORY,.57))
 				round_button("Run",Vector2(size.x-98,size.y-98-2.55*r),r,game.word("Run"))
 				round_button("Crouch",Vector2(size.x-98-2.55*r,size.y-98),r,game.word("Crouch"))
+				if game.loot_upgrade.held_weapon():round_button("Fire",Vector2(size.x-98-5*r,size.y-98-2.55*r),r,game.word("Fire"))
 				if p.held:
 					round_button("Throw",Vector2(size.x-98-2.55*r,size.y-98-2.55*r),r,game.word("Throw"))
 					round_button("Place",Vector2(size.x-98-5*r,size.y-98),r,game.word("Place"))
@@ -394,7 +395,10 @@ func _draw():
 					for item in game.progress.world.needs[route]+game.progress.EXITS[route]:names.append(game.word(item))
 					text("   /   ".join(names),x,208+i*125,23,IVORY,true)
 					i+=1
-	if until>Time.get_ticks_msec():text(notice,x,size.y-55,24,GOLD,true)
+	if page=="play" and game.loot_upgrade.notice_left>0:
+		draw_rect(Rect2(0,y-65,size.x,130),Color(0,0,0,.78))
+		text(game.word("Keeper absent 2 minutes"),x,y,29,IVORY,true)
+	elif until>Time.get_ticks_msec():text(notice,x,size.y-55,24,GOLD,true)
 
 # Cinematic drawn at viewport resolution: no video decoder or extra media.
 func draw_intro(full:Rect2):
