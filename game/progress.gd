@@ -48,6 +48,13 @@ func advance():
 	return true
 
 func reachable(layout):
+	if not layout is Array or layout.size()!=world.locks.size():return false
+	var unique={}
+	for id in layout:
+		if id=="":continue
+		if id not in world.items or unique.has(id):return false
+		unique[id]=true
+	if unique.size()!=world.items.size():return false
 	var found = {}
 	var before = -1
 	while found.size() != before:
@@ -89,16 +96,19 @@ func snapshot():
 	return {"seed":session_seed,"level":level,"day":day,"installed":installed,"codes":unlocked,"layout":deck.duplicate()}
 
 func restore(record):
+	if not record is Dictionary:return false
 	for key in ["seed","level","day","installed","codes"]:
 		if not record.has(key): return false
+	if not record.installed is Dictionary or not record.codes is Dictionary:return false
+	if typeof(record.seed) not in [TYPE_INT,TYPE_FLOAT] or typeof(record.level) not in [TYPE_INT,TYPE_FLOAT] or typeof(record.day) not in [TYPE_INT,TYPE_FLOAT]:return false
+	if int(record.day) not in range(1,7) or int(record.level) not in range(6):return false
 	level=int(record.level)
 	day=int(record.day)
-	installed=record.installed
-	unlocked=record.codes
-	if day not in range(1,7) or level not in range(6):return false
+	installed=record.installed.duplicate()
+	unlocked=record.codes.duplicate()
 	session_seed=int(record.seed)
 	var previous_layout=record.get("layout",[])
-	if previous_layout.size()==world.locks.size() and reachable(previous_layout):
+	if reachable(previous_layout):
 		deck=previous_layout.duplicate()
 		return true
 	return deal(session_seed)
