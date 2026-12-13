@@ -279,6 +279,13 @@ func _draw():
 	var opt=game.settings
 	if page=="play":
 		var p=game.player
+		if game.car_stage!=0:
+			text(game.word("Start engine" if game.car_stage==1 else "Drive out"),x,y-80,32,IVORY,true)
+			if game.car_stage==2 and not game.shutter_clear():text(game.word("Open garage shutter"),x,y-38,23,GOLD,true)
+			round_button("Use",Vector2(size.x-105,size.y-110),65,game.word("Start engine" if game.car_stage==1 else "Drive out"))
+			button("Leave car",32,size.y-86,285,56)
+			round_button("Pause",Vector2(size.x-72,60),34,"II")
+			return
 		if game.keeper.state=="Chase":
 			for n in 6:draw_rect(full.grow(-n*9),Color(.42,.025,.02,(.16+.06*sin(clock*6))*(1-n/6.0)),false,18)
 		draw_circle(size*.5,3,IVORY)
@@ -293,6 +300,14 @@ func _draw():
 			for i in rows.size():
 				var row=rows[i]
 				text(("✓  " if row[1] else "–  ")+row[0],panel_x+12,68+i*24,17,Color("a4d39a") if row[1] else IVORY)
+		if game.car_exit!=null and p.position.distance_to(game.car_exit.body.position)<4.0:
+			var car_rows=game.car_status()
+			var car_panel_x=size.x*.5-146
+			draw_rect(Rect2(car_panel_x,22,292,33+car_rows.size()*24),SHADOW)
+			text(game.word("Car escape"),car_panel_x+12,44,19,GOLD)
+			for i in car_rows.size():
+				var car_row=car_rows[i]
+				text(("✓  " if car_row[1] else "–  ")+car_row[0],car_panel_x+12,68+i*24,17,Color("a4d39a") if car_row[1] else IVORY)
 		center=Vector2(162,size.y-158)
 		if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or game.test_mode:
 			round_button("Pause",Vector2(size.x-72,60),34,"II")
