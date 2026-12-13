@@ -231,6 +231,7 @@ func assemble(layout,bake=false):
 					bodies[host].headlights.append(mesh)
 			if d.n=="Barricade": bodies[host].board=mesh
 			if d.n=="Lock" and bodies.has(host) and bodies[host].d.site=="Front": bodies[host].front_lock=mesh
+			if d.n=="Lock" and bodies.has(host) and bodies[host].d.site=="Gate": bodies[host].gate_lock=mesh
 			if d.l!=2 and d.n not in ["Static","Barricade"]:
 				collision(host,relative,vec(d.s))
 			if bodies.has(host) and (bodies[host].d.kind in ["Hide","Television"] or bodies[host].d.site=="Car"):
@@ -238,6 +239,7 @@ func assemble(layout,bake=false):
 		else: structure(d,t)
 	trim()
 	build_tunnel()
+	build_gate_road()
 	flush()
 	if not bake: region.navigation_mesh=load(nav_path)
 
@@ -269,6 +271,16 @@ func build_tunnel():
 	for z in [34.0,38.0,42.0]:
 		for side in [-1,1]:
 			tunnel_block(Vector3(8+side*.98,-1.5,z),Vector3(.16,2.35,.2),"Rust",0,true)
+
+func build_gate_road():
+	# Original road extends from z=34 to z=44. Add a physical fenced approach
+	# beyond the exit, preserving the orchard and existing navigation mesh.
+	for side in [-1,1]:
+		tunnel_block(Vector3(side*3.7,.72,38.5),Vector3(.16,1.44,9),"Oak")
+		for z in [35.2,38.2,41.2]:
+			tunnel_block(Vector3(side*3.7,.9,z),Vector3(.25,1.8,.25),"Oak")
+		tunnel_block(Vector3(side*2.9,.014,39),Vector3(.25,.025,10),"Plaster",0,true)
+	tunnel_block(Vector3(0,.9,44.0),Vector3(8,1.8,.2),"Oak")
 
 func toggle(f,opened,instant=false):
 	f.open=opened
