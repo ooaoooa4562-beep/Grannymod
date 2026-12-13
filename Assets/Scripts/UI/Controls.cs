@@ -11,7 +11,7 @@ namespace Nexus
         bool paused,clicked;
         Vector2 pointer,axis;
         readonly Dictionary<int,int> fingers=new Dictionary<int,int>();
-        readonly Rect[] buttons=new Rect[7];
+        readonly Rect[] buttons=new Rect[6];
         Vector2 stickCenter;
         Fixture lockTarget;
         string digits="";
@@ -28,7 +28,6 @@ namespace Nexus
             for(int i=0;i<5;i++)
                 buttons[i]=new Rect(width-32-(i%3+1)*(d+16),height-32-(i/3+1)*(d+16),d,d);
             buttons[5]=new Rect(width-108,22,80,66);
-            buttons[6]=new Rect(22,22,100,66);
         }
         static void CaptureMouse(bool value)
         {
@@ -84,7 +83,11 @@ namespace Nexus
                     pointer=p;clicked=true;
                     if(!playing)continue;
                     int role=p.x<width*.38f?7:8;
-                    for(int i=0;i<=5;i++)if(buttons[i].Contains(p))role=i;
+                    for(int i=0;i<=5;i++)
+                    {
+                        if(player.hidden && i>0 && i<5 || !player.item && (i==2 || i==4))continue;
+                        if(buttons[i].Contains(p))role=i;
+                    }
                     fingers[id]=role;
                 }
                 if(!fingers.TryGetValue(id,out int active))continue;

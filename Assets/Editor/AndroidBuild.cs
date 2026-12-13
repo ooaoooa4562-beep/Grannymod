@@ -34,7 +34,7 @@ namespace Nexus.Editor
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-bakeAshwick")>=0)Estate.Bake();
             Directory.CreateDirectory("build/Android");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes=new[]{Estate.Path},locationPathName="build/Android/Grandpa-0.2.0.apk",
+                scenes=new[]{Estate.Intro,Estate.Path},locationPathName="build/Android/Grandpa-0.2.0.apk",
                 target=BuildTarget.Android,options=BuildOptions.StrictMode
             });
             if(report.summary.result!=BuildResult.Succeeded)

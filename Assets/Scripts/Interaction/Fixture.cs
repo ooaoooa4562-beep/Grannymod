@@ -11,7 +11,6 @@ namespace Nexus
         public Kind kind;
         public Vector3 slide, lookout, pivot;
         public bool open;
-        public bool witnessed;
         public Transform moving;
         public GameObject barrier;
         public string check="Search";
@@ -100,7 +99,7 @@ namespace Nexus
             return (Game.player.transform.position-p).sqrMagnitude<.82f ||
                 (Game.keeper.transform.position-p).sqrMagnitude<1.3f;
         }
-        public void Set(bool value,bool silent=false)
+        public void Set(bool value,bool silent=false,bool snap=false)
         {
             open=value;
             var obstacle=GetComponent<NavMeshObstacle>();
@@ -108,12 +107,12 @@ namespace Nexus
             if(!silent)
                 Game.Sound(kind==Kind.Door?"door":"click",transform.position,kind==Kind.Door?10:4);
             if(kind==Kind.Television && moving)moving.gameObject.SetActive(value);
-            if(silent)Animate(true);
+            if(snap)Animate(true);
         }
         public bool OpenForKeeper()
         {
             if(kind!=Kind.Door || site>=Site.Front || Locked)return false;
-            if(!open)open=true;
+            if(!open)Set(true,true);
             return true;
         }
         void Animate(bool snap)

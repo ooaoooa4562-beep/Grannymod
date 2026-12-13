@@ -4,7 +4,7 @@ namespace Nexus
     public static class Lex
     {
         public static bool ru;
-        static readonly string[] items=("—|Главный ключ|Ключ от гаража|Ключ от сарая|Ключ от сейфа|Ключ от машины|Ключ от ворот|Ключ от мастерской|Ключ от кабинета|Молоток|Отвёртка|Кусачки|Гаечный ключ|Лом|Плоскогубцы|Предохранитель|Аккумулятор|Топливо|Свеча|Деталь двигателя|Шестерня|Рычаг|Рукоятка|Верёвка|Доска|Книга|Код сейфа|Левая часть картины|Правая часть картины|Медальон|Медвежонок|Фонарик|Батарейки|Камень|Металл|Игрушечный ключ|Записка|Ротор").Split('|');
+        static readonly string[] items=("—|Главный ключ|Ключ от гаража|Ключ от сарая|Ключ от сейфа|Ключ от машины|Ключ от ворот|Ключ от мастерской|Ключ от подвала|Молоток|Отвёртка|Кусачки|Гаечный ключ|Лом|Плоскогубцы|Предохранитель|Аккумулятор|Топливо|Свеча|Деталь двигателя|Шестерня|Рычаг|Рукоятка|Верёвка|Доска|Книга|Код сейфа|Левая часть картины|Правая часть картины|Медальон|Медвежонок|Фонарик|Батарейки|Камень|Металл|Игрушечный ключ|Записка|Ротор").Split('|');
         static readonly Dictionary<string,string> labels=new Dictionary<string,string>();
         static Lex()
         {
@@ -13,7 +13,7 @@ namespace Nexus
             Add("Practice|Easy|Normal|Hard|Extreme|Nightmare|Low|Medium|High|Ultra|Quality|Render|Shadows|Textures|Sensitivity|Buttons|Music|Effects|Vibration|Gentle scares|On|Off",
                 "Практика|Легко|Обычно|Сложно|Экстрим|Кошмар|Низкое|Среднее|Высокое|Ультра|Качество|Масштаб|Тени|Текстуры|Чувствительность|Кнопки|Музыка|Эффекты|Вибрация|Мягкие скримеры|Вкл|Выкл");
             Add("Use|Throw|Place|Crouch|Run|Leave|Push|Bed|Chest|Wardrobe|Drawer|Cabin|Curtain|Secret|Duct|Open|Television|Bell|Clock|Glass|Disarm",
-                "Взять|Бросок|Положить|Сесть|Бег|Вылезти|Толкнуть|Кровать|Сундук|Шкаф|Ящик|Салон|Штора|Тайник|Воздуховод|Открыть|Телевизор|Колокол|Часы|Стекло|Обезвредить");
+                "Действие|Бросок|Положить|Сесть|Бег|Вылезти|Толкнуть|Кровать|Сундук|Шкаф|Ящик|Салон|Штора|Тайник|Воздуховод|Открыть|Телевизор|Колокол|Часы|Стекло|Обезвредить");
             Add("Workshop|Garage|Shed|Safe|Study|Vent|Well|Gallery|Nursery|Library|Loft|Fusebox|Hatch|Shutter|Alarm|Dynamo|Memorial|Front|Car|Tunnel|Gate|Garden|Balcony",
                 "Мастерская|Гараж|Сарай|Сейф|Кабинет|Вентиляция|Колодец|Галерея|Детская|Библиотека|Чердак|Щиток|Люк|Створки гаража|Сигнализация|Генератор|Память|Главная дверь|Автомобиль|Тоннель|Ворота|Сад|Балкон");
             Add("Boiler|Drain|Vault|Switchgear|Dungeon|Crypt|Parlour|Dining|Kitchen|Washroom|Larder|Conservatory|Guest|Bath|Master|Archive|Boxes|Ruins|Dormitory|Ventilation|Cache",

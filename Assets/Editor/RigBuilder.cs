@@ -16,6 +16,7 @@ namespace Nexus.Editor
             m.animationType=ModelImporterAnimationType.Generic;
             m.importAnimation=true;
             m.optimizeGameObjects=false;
+            m.isReadable=true;
             m.materialImportMode=ModelImporterMaterialImportMode.ImportStandard;
             var clips=m.defaultClipAnimations;
             foreach(var clip in clips)
@@ -38,13 +39,15 @@ namespace Nexus.Editor
             var head=body.GetComponentsInChildren<Transform>().First(t=>t.name=="Head");
             if(head.position.z<p.z) body.transform.Rotate(0,180,0);
             foreach(var r in body.GetComponentsInChildren<SkinnedMeshRenderer>())
-                r.sharedMaterials=r.sharedMaterials.Select(m=>Estate.Coat(m)).ToArray();
+                Estate.Atlas(r);
             var keeper=root.AddComponent<Keeper>();
             var animator=keeper.animator=body.GetComponent<Animator>() ?? body.AddComponent<Animator>();
             animator.applyRootMotion=false;
             var clips=AssetDatabase.LoadAllAssetsAtPath(File).OfType<AnimationClip>()
                 .Where(c=>!c.name.StartsWith("__")).ToDictionary(c=>c.name.Split('|').Last());
-            var controller=AnimatorController.CreateAnimatorControllerAtPath("Assets/Animations/Keeper.controller");
+            const string controllerPath="Assets/Animations/Keeper.controller";
+            if(AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath))AssetDatabase.DeleteAsset(controllerPath);
+            var controller=AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
             controller.AddParameter("Speed",AnimatorControllerParameterType.Float);
             var sm=controller.layers[0].stateMachine;
             var tree=new BlendTree {name="Stride",blendParameter="Speed",useAutomaticThresholds=false};

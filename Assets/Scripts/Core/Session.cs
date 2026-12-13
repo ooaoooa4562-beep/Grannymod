@@ -32,13 +32,21 @@ namespace Nexus
         {
             Apply();
             keeper.Play("Idle");
-            menu=Page.Splash;
+            menu=Studio.shown?Page.Home:Page.Splash;
             StartCoroutine(Intro());
         }
         IEnumerator Intro()
         {
             yield return new WaitForSecondsRealtime(1.65f);
             if(menu==Page.Splash)menu=Page.Home;
+            while(menu==Page.Home)
+            {
+                yield return new WaitForSecondsRealtime(8);
+                if(menu!=Page.Home)yield break;
+                keeper.Play("Sit");
+                yield return new WaitForSecondsRealtime(1.28f);
+                if(menu==Page.Home)keeper.Play("Stand");
+            }
         }
         public void Begin(bool resume)
         {
@@ -58,7 +66,7 @@ namespace Nexus
             foreach(var f in FindObjectsByType<Fixture>(FindObjectsSortMode.None))
             {
                 if(f.barrier && state.Has(Relic.Hammer))f.barrier.SetActive(false);
-                if(f.site!=Site.Free && !f.Locked && f.site<Site.Front)f.Set(true,true);
+                if(f.site!=Site.Free && !f.Locked && f.site<Site.Front)f.Set(true,true,true);
             }
             keeper.gameObject.SetActive(state.level!=Level.Practice);
             if(keeper.gameObject.activeSelf)keeper.Begin();
@@ -88,7 +96,7 @@ namespace Nexus
             var eye=player.view.transform;
             bool lost=route==Site.Free;
             var begin=eye.position;
-            var forward=Vector3.ProjectOnPlane(eye.forward,Vector3.up).normalized;
+            bool startled=false;
             if(lost)
             {
                 keeper.Play("Catch");
@@ -109,7 +117,7 @@ namespace Nexus
                         var head=keeper.face.position+Vector3.up*.13f;
                         eye.position=Vector3.Lerp(begin,head+keeper.transform.forward*.42f,Mathf.SmoothStep(0,1,t*1.9f));
                         eye.LookAt(head);
-                        if(t>.39f && t<.39f+Time.deltaTime/length)keeper.Play("Scare");
+                        if(t>.39f && !startled){keeper.Play("Scare");startled=true;}
                     }
                 }
                 else

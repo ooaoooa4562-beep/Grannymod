@@ -12,6 +12,7 @@ namespace Nexus.Editor
 {
     public static partial class Estate
     {
+        public const string Intro="Assets/Scenes/Studio.unity";
         public const string Path="Assets/Scenes/Ashwick.unity";
         static Session game;
         static readonly Dictionary<string,Material> paints=new Dictionary<string,Material>();
@@ -29,6 +30,8 @@ namespace Nexus.Editor
         {
             if(!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            foreach(string folder in new[]{"Materials","Animations","Prefabs"})
+                if(!AssetDatabase.IsValidFolder("Assets/"+folder))AssetDatabase.CreateFolder("Assets",folder);
             paints.Clear();
             var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();
             AssetDatabase.CreateAsset(renderer,"Assets/Materials/Forward.asset");
@@ -58,15 +61,14 @@ namespace Nexus.Editor
             Physics.SyncTransforms();
             var surface=game.gameObject.AddComponent<NavMeshSurface>();
             surface.useGeometry=NavMeshCollectGeometry.PhysicsColliders;
-            surface.layerMask=1; surface.overrideVoxelSize=true;surface.voxelSize=.065f;
+            surface.layerMask=1 | (1<<12); surface.overrideVoxelSize=true;surface.voxelSize=.065f;
             surface.BuildNavMesh();
             if(!surface.navMeshData) throw new System.InvalidOperationException("NavMesh bake failed");
             AssetDatabase.CreateAsset(surface.navMeshData,"Assets/Scenes/AshwickNav.asset");
             AssetDatabase.SaveAssets();
             if(!EditorSceneManager.SaveScene(scene,Path)) throw new System.IO.IOException(Path);
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(Path,true)};
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(Intro,true),new EditorBuildSettingsScene(Path,true)};
         }
-        public static Material Coat(Material m)=>m?Paint("Keeper_"+m.name,m.color):Paint("Keeper_Linen",Color.gray);
         static Material Paint(string key,Color color)
         {
             if(paints.TryGetValue(key,out var cached))return cached;
@@ -83,6 +85,10 @@ namespace Nexus.Editor
             var o=GameObject.CreatePrimitive(shape);o.name=name;
             o.transform.SetParent(parent,false);o.transform.localPosition=p;o.transform.localScale=size;
             o.layer=layer;o.GetComponent<Renderer>().sharedMaterial=m;
+            // Include solid furniture in the navigation bake while keeping hinged parts out.
+            if(layer==8 && parent && parent.TryGetComponent<Fixture>(out var fixture) &&
+               (fixture.kind==Kind.Hide || fixture.site==Site.Car || fixture.kind==Kind.Television))
+                o.layer=12;
             if(layer==0)GameObjectUtility.SetStaticEditorFlags(o,StaticEditorFlags.BatchingStatic|StaticEditorFlags.OccludeeStatic|StaticEditorFlags.OccluderStatic|StaticEditorFlags.ContributeGI);
             if(layer==2)Object.DestroyImmediate(o.GetComponent<Collider>());
             return o;

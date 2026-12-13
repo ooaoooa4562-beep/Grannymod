@@ -17,7 +17,7 @@ namespace Nexus
         Session game;
         Fixture witness,door;
         Vector3 target,previous;
-        float until,decision,noiseScore,nextStep,nextTrap,motionUntil,checkProgress,blockedUntil,nextLook;
+        float grace,until,decision,noiseScore,nextStep,nextTrap,motionUntil,checkProgress,blockedUntil,nextLook;
         int traps;
         int Rank=>(int)game.state.level;
         bool incapacitated=>mode==Mode.Stunned || mode==Mode.Recover || mode==Mode.Attack;
@@ -34,6 +34,12 @@ namespace Nexus
             mode=Mode.Idle;
             until=Time.time+2;
             Play("Stand");
+            if(game.state.day>1)
+            {
+                // Walk away after a catch. Never jump to a new patrol point.
+                grace=Time.time+11;
+                Go(Mode.Patrol,new Vector3(0,0,9),32);
+            }
         }
         public void Play(string clip,float duration=0)
         {
@@ -42,7 +48,7 @@ namespace Nexus
         }
         public bool Visible(Vector3 point)
         {
-            if(!isActiveAndEnabled || !game || incapacitated)return false;
+            if(!isActiveAndEnabled || !game || incapacitated || Time.time<grace)return false;
             var origin=transform.position+Vector3.up*1.67f;
             var d=point-origin;
             return d.magnitude<10+Rank*2.3f &&
@@ -58,7 +64,7 @@ namespace Nexus
         }
         public void Hear(Vector3 origin,float radius,int priority)
         {
-            if(!game || incapacitated || mode==Mode.Chase || witness)return;
+            if(!game || incapacitated || mode==Mode.Chase || witness || Time.time<grace)return;
             float reach=radius*(.68f+.16f*Rank)*Session.Transmission(origin,transform.position);
             float distance=(origin-transform.position).magnitude;
             if(distance>reach)return;
@@ -98,6 +104,7 @@ namespace Nexus
         void Update()
         {
             if(!game || !agent.isOnNavMesh)return;
+            if(mode==Mode.Attack){agent.isStopped=true;return;}
             if(!game.playing) {agent.isStopped=true;return;}
             float now=Time.time;
             if(mode==Mode.Stunned || mode==Mode.Recover)

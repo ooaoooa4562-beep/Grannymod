@@ -2,6 +2,14 @@ using System;
 using System.Linq;
 using Nexus;
 
+foreach(var w in Map.Wings)
+{
+    if(w.bounds.Length!=w.names.Length+1 || w.bounds[0]!=-14 || w.bounds[^1]!=14)throw new Exception("wing coverage");
+    for(int j=0;j<w.names.Length;j++)if(w.bounds[j+1]-w.bounds[j]<5)throw new Exception("room too narrow");
+}
+if(Map.Rooms().Distinct().Count()!=Map.Rooms().Count())throw new Exception("duplicate room");
+var used=Progress.Needs.Values.SelectMany(items=>items).Concat(new[]{Relic.Stone,Relic.Cells,Relic.Torch}).OrderBy(x=>x);
+if(!used.SequenceEqual(SpawnManager.All))throw new Exception("unmatched tool");
 var locks=Map.Locks();
 var distribution=new int[locks.Length];
 var routes=new[]{Site.Front,Site.Car,Site.Tunnel,Site.Gate};
@@ -39,6 +47,13 @@ foreach(var s in routes)
     var p=new Progress{level=Level.Hard};
     foreach(var item in Progress.Needs[s])p.Install(item);
     if(p.Won(s))throw new Exception("missing lock");
+}
+foreach(bool safeLock in new[]{true,false})
+{
+    var p=new Progress {seed=284};
+    var site=safeLock?Site.Safe:Site.Front;
+    foreach(var item in Progress.Needs[site])p.Install(item);
+    if(p.Ready(site) || !p.NeedsCode(site) || p.Code(safeLock).Length!=4)throw new Exception("code");
 }
 var loop=SpawnManager.Deal(42,locks);
 int safe=Array.FindIndex(locks,ls=>ls.Contains(Site.Safe)),key=Array.IndexOf(loop,Relic.SafeKey);

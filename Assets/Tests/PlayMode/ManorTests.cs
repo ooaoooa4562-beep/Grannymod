@@ -16,6 +16,13 @@ namespace Nexus.Tests
             System.Type.GetType("Nexus.Editor.Estate, Nexus.Editor",true).GetMethod("Generate").Invoke(null,null);
 #endif
         }
+        string original;
+        [SetUp] public void Isolate()
+        {
+            original=Journal.FileName;
+            Journal.FileName=System.IO.Path.Combine(Application.temporaryCachePath,"nexus-test-"+System.Guid.NewGuid()+".json");
+        }
+        [TearDown] public void Restore(){Journal.Clear();Journal.FileName=original;}
         [UnityTest]
         public IEnumerator PracticeAndPhysicalObjects()
         {
@@ -55,6 +62,7 @@ namespace Nexus.Tests
             }
             g.Save();
             Assert.AreEqual(g.state.seed,Journal.Read().progress.seed);
+            g.playing=false;
         }
     }
 }

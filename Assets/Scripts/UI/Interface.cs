@@ -66,7 +66,7 @@ namespace Nexus
                 string[] names={"Play","Continue","Difficulty","Settings","How to play","Extras","Credits","Exit"};
                 for(int i=0;i<8;i++)
                 {
-                    if(i==1 && !Journal.Exists)continue;
+                    if(i==1 && !Journal.Exists){Type(new Rect(x+6,252,356,53),Lex.Text("No save"),20,true,Color.gray);continue;}
                     if(!Button(new Rect(x+6,192+i*60,356,53),Lex.Text(names[i]),i==0))continue;
                     switch(i)
                     {

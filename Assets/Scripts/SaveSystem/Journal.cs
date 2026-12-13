@@ -12,7 +12,7 @@ namespace Nexus
         public struct Entry { public Relic item;public Vector3 position;public Quaternion rotation; }
         public Progress progress;
         public List<Entry> dropped=new List<Entry>();
-        static string FileName=>Path.Combine(Application.persistentDataPath,"ashwick-v2.json");
+        public static string FileName {get;set;}=Path.Combine(Application.persistentDataPath,"ashwick-v2.json");
         public static bool Exists=>File.Exists(FileName);
         public static void Clear(){if(Exists)File.Delete(FileName);}
         public static Journal Read()

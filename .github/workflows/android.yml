@@ -26,20 +26,29 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet run --project Tools/Check
-      - name: Check Unity license inputs
+  credentials:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report missing Unity and signing inputs
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
         run: |
-          for name in UNITY_EMAIL UNITY_PASSWORD UNITY_LICENSE; do
+          missing=0
+          for name in UNITY_EMAIL UNITY_PASSWORD UNITY_LICENSE ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASS ANDROID_KEYALIAS_NAME ANDROID_KEYALIAS_PASS; do
             if [[ -z "${!name}" ]]; then
-              echo "::error::Missing $name. See README.md for Unity activation."
-              exit 1
+              echo "::error::Missing $name. See README.md for activation and signing."
+              if [[ "$name" == UNITY_* ]]; then missing=1; fi
             fi
           done
+          exit "$missing"
   unity-tests:
-    needs: logic
+    needs: [logic, credentials]
     runs-on: ubuntu-latest
     timeout-minutes: 55
     permissions:

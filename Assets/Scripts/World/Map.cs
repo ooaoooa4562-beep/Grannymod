@@ -31,7 +31,7 @@ namespace Nexus
             {
                 case "Garage":return Site.Garage;
                 case "Workshop":return Site.Workshop;
-                case "Study":return Site.Study;
+                case "Drain":case "Study":return Site.Study;
                 case "Loft":return Site.Loft;
                 case "Archive":return Site.Library;
                 case "Shed":return Site.Shed;

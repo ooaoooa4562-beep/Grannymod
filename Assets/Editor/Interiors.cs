@@ -36,6 +36,7 @@ namespace Nexus.Editor
                 Piece(frame,oak,0,i*.92f,.045f,1.8f,.07f,.1f);
             }
             var curtain=Hiding(frame,"Curtain",V(-.74f,-1.69f,.29f),V(0,1.28f,-.144f),"Search");
+            curtain.gameObject.AddComponent<Curtain>();
             for(int i=0;i<8;i++)
                 Piece(curtain.transform,cloth,(i-3.5f)*.083f,1.52f,.046f*Mathf.Cos(i*2.7f),.104f,2.48f,.047f,"Pleat",8);
         }

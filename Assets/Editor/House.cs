@@ -175,7 +175,7 @@ namespace Nexus.Editor
             f.slide=V(0,0,0);
             if(site==Site.Shutter)f.slide=V(0,2.65f,0);
             else if(site==Site.Library || site==Site.Hatch)f.slide=V(opening+.06f,0,0);
-            else { f.moving.localPosition=V(-opening*.5f,0,0);f.pivot=V(0,-99,0); }
+            else { f.moving.localPosition=V(-opening*.5f,0,0);f.pivot=V(0,parent && parent.name!="Spine 0"?99:-99,0); }
             float center=f.pivot.y!=0?opening*.5f:0;
             Piece(f.moving,site==Site.Shutter?iron:oak,center,1.23f,0,opening-.035f,2.46f,.1f,"Panel",8);
             foreach(int sign in new[]{-1,1})

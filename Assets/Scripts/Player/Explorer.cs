@@ -12,7 +12,7 @@ namespace Nexus
         public string prompt;
         public bool crouching;
         public float pitch, vertical,slowUntil;
-        public const int Solid = 1 | (1<<8);
+        public const int Solid = 1 | (1<<8) | (1<<12);
         Vector3 origin,destination;
         float stride,hideT;
         bool leaving;
@@ -46,6 +46,7 @@ namespace Nexus
             }
             else if(!Physics.SphereCast(at,.23f,eye.forward,out _,.54f,Solid))
                 at+=eye.forward*.54f;
+            if(Physics.CheckSphere(at,.12f,Solid,QueryTriggerInteraction.Ignore))return;
             item.Drop(at,toss?eye.forward*7.8f:Vector3.zero);
             Physics.IgnoreCollision(item.GetComponent<Collider>(),GetComponent<CharacterController>(),true);
             item=null;torch.enabled=false;
