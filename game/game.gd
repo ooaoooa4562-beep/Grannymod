@@ -1,6 +1,7 @@
 extends Node3D
 
 var progress=preload("res://game/progress.gd").new()
+var loot_upgrade=preload("res://game/loot_upgrade.gd").new()
 var house=preload("res://game/estate.gd").new()
 var player=preload("res://game/explorer.gd").new()
 var keeper=preload("res://game/keeper.gd").new()
@@ -60,6 +61,8 @@ func _ready():
 	audio.setup(self)
 	add_child(ui)
 	ui.setup(self)
+	add_child(loot_upgrade)
+	loot_upgrade.setup(self)
 
 func setup_car():
 	if car_exit==null:return
@@ -258,6 +261,7 @@ func spawn(saved):
 		var prop=RigidBody3D.new()
 		prop.name=id
 		prop.set_meta("id",id)
+		prop.set_meta("slot",i)
 		prop.set_meta("home",house.sockets[i])
 		prop.transform=house.sockets[i]
 		if saved.has(id):
@@ -272,6 +276,12 @@ func spawn(saved):
 		house.collision(prop,Transform3D.IDENTITY,Vector3(.345,.157,.22))
 		monitor(prop)
 		loot.append(prop)
+		if not loot_upgrade.cache_allowed(prop):
+			prop.set_meta("sealed",true)
+			prop.hide()
+			prop.freeze=true
+			prop.collision_layer=0
+			prop.collision_mask=0
 
 func save():
 	if progress.deck.is_empty():return
@@ -307,9 +317,12 @@ func begin(resume=false):
 		elif f.has("board"):f.board.visible=not progress.installed.has("Hammer")
 		if f.d.site=="Tunnel" and tunnel_is_open():house.toggle(f,true,true)
 		if f.d.site=="Gate" and gate_is_open():house.toggle(f,true,true)
-		if f.d.site=="Dynamo":house.toggle(f,gate_powered(),true)
+		if f.d.site=="Cupboard":house.toggle(f,progress.unlocked.has("CupboardOpened"),true)
+		elif f.d.site=="Well":house.toggle(f,progress.unlocked.has("WellRaised") and progress.ready("Well"),true)
+		elif f.d.site=="Dynamo":house.toggle(f,gate_powered(),true)
 		elif f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
 	refresh_gate()
+	loot_upgrade.refresh()
 	player.light.visible=progress.installed.has("Cells") and progress.installed.has("Torch")
 	audio.apply()
 	wake()
@@ -320,6 +333,7 @@ func wake():
 	gate_stage=0
 	if car_stage!=0:leave_car()
 	keeper.begin()
+	loot_upgrade.notice_left=0
 	player.respawn()
 	ui.page="film"
 	ui.fade=1
@@ -378,6 +392,7 @@ func tunnel_update():
 		finish("Tunnel")
 
 func label(f):
+	if f.d.site=="Well" and progress.ready("Well") and not progress.unlocked.has("WellRaised"):return word("Raise bucket")
 	if f.d.site=="Gate" and gate_is_open():return word("Run along the road")
 	if f.d.site=="Gate" and progress.ready("Dynamo") and not gate_powered():return word("Start generator")
 	if f.d.site=="Dynamo" and progress.ready("Dynamo"):return word("Generator running" if gate_powered() else "Start generator")
@@ -458,11 +473,36 @@ func use(f):
 			if site=="Memorial" and progress.ready(site):hint(word("Bonus"))
 			# Installing a final car part must not trigger the escape by itself.
 			if site in ["Car","Dynamo"]:return
+			if site=="Well" and progress.ready("Well"):
+				hint(word("Raise bucket"))
+				return
 	if not progress.needs(site).is_empty():
 		hint(label(f))
 		return
 	if progress.requires_code(site):
 		ui.keypad(f)
+		return
+	if site=="Well":
+		if not progress.unlocked.has("WellRaised"):
+			progress.unlocked["WellRaised"]=true
+			house.toggle(f,true)
+			sound("creak",at,8)
+			loot_upgrade.raise_bucket(f)
+			save()
+			hint(word("Bucket raised"))
+		else:hint(word("Done"))
+		return
+	if site=="Cupboard":
+		house.toggle(f,true)
+		progress.unlocked["CupboardOpened"]=true
+		loot_upgrade.refresh()
+		save()
+		return
+	if site in ["CutCache","GunBench","WeaponBox"]:
+		house.toggle(f,true)
+		loot_upgrade.refresh()
+		hint(word("Done"))
+		save()
 		return
 	if site=="Dynamo":
 		if not gate_powered():
@@ -517,6 +557,7 @@ func use(f):
 		return
 	if f.open and f.d.kind=="Door" and min(at.distance_to(player.position),at.distance_to(keeper.position))<.89:return
 	house.toggle(f,not f.open)
+	loot_upgrade.refresh()
 	if site=="Hatch" and progress.ready("Hatch") and f.open and tunnel_hatch!=null and not tunnel_hatch.open:house.toggle(tunnel_hatch,true)
 	sound("door" if f.d.kind=="Door" else "click",at,10 if f.d.kind=="Door" else 4)
 
@@ -547,6 +588,7 @@ func hazards(dt):
 
 func _physics_process(dt):
 	if not active:return
+	loot_upgrade.tick(dt)
 	tunnel_update()
 	if not active:return
 	gate_update()
