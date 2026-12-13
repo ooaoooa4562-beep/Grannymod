@@ -58,11 +58,12 @@ func setup(g):
 		channels.append(channel)
 	for id in ["menu","chase"]:
 		var music=AudioStreamPlayer.new()
-		music.stream=load("res://Assets/Audio/"+id+".wav")
-		music.finished.connect(music.play)
+		var source="res://Assets/Audio/"+id+".wav"
+		if id=="chase" and ResourceLoader.exists("res://Assets/Audio/chase_custom.ogg"):
+			source="res://Assets/Audio/chase_custom.ogg"
+		music.stream=load(source)
 		add_child(music)
 		music.volume_db=-80
-		if DisplayServer.get_name()!="headless":music.play()
 		songs[id]=music
 	apply()
 
@@ -99,6 +100,7 @@ func play(id,at,volume):
 
 func _process(dt):
 	if not game:return
+	update_music()
 	var camera=game.player.eye
 	frame_time+=dt
 	frames+=1
@@ -123,12 +125,7 @@ func _process(dt):
 			light.position=game.keeper.position+Vector3(-.68,1.98,-.97)
 			light.light_energy=1.35
 			light.visible=true
-	var chase=game.active and game.keeper.state=="Chase"
-	for id in songs:
-		var weight=.55 if (id=="chase")==chase else 0
-		if game.active and id=="menu":weight*=.32
-		var gain=max(.0001,weight*game.settings.music)
-		songs[id].volume_db=linear_to_db(lerpf(db_to_linear(songs[id].volume_db),gain,.54))
+	var chase=chase_is_active()
 	if not game.active:return
 	weather-=tick
 	breath-=tick
@@ -138,3 +135,21 @@ func _process(dt):
 	if breath<0:
 		breath=3.8 if chase else 9
 		play("breath",eye,.48 if chase else .13)
+
+# Keeper.think changes Chase to Search on loss of sight (8 Hz).
+# Audio follows that state every rendered frame, not the slower ambient tick.
+func chase_is_active() -> bool:
+	return game.active and not get_tree().paused and game.keeper.visible and game.keeper.state=="Chase" and game.player.hidden==null
+
+func update_music():
+	var chase=chase_is_active()
+	var menu=not game.active and game.ui.page in ["home","splash"] and not get_tree().paused
+	for id in songs:
+		var music: AudioStreamPlayer=songs[id]
+		var wanted=chase if id=="chase" else menu
+		if not wanted:
+			if music.playing: music.stop()
+			continue
+		music.volume_db=linear_to_db(max(.0001,.55*game.settings.music))
+		if not music.playing and DisplayServer.get_name()!="headless":
+			music.play(0.0)
