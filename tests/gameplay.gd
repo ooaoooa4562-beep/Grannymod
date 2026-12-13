@@ -20,9 +20,9 @@ func touch(index,pos,pressed):
 
 func rules():
 	var p=load("res://game/progress.gd").new()
-	check(p.world.items.size()==37 and p.world.locks.size()==42,"migration")
+	check(p.world.items.size()==42 and p.world.locks.size()==49,"migration")
 	for n in 10000:
-		if not p.deal(n) or not p.reachable(p.deck):
+		if not p.deal(n) or not p.reachable(p.deck) or p.deck[7]=="" or p.deck[41]=="" or p.deck[42]=="" or p.deck[43]=="":
 			check(false,"unreachable seed "+str(n))
 			break
 	var bad=p.deck.duplicate()
@@ -94,7 +94,7 @@ func run():
 	var h=game.house
 	check(game.active and not k.visible,"practice")
 	check(abs(p.position.y-3.6)<.07,"bedroom floor")
-	check(h.sockets.size()==42 and game.loot.size()==37,"spawn")
+	check(h.sockets.size()==49 and game.loot.size()==42,"spawn")
 	for item in game.loot:
 		check(item.position.y> -3.65 and item.position.distance_to(item.get_meta("home").origin)<.55,item.name+" fell")
 		p.acquire(item)
