@@ -23,6 +23,7 @@ var stalled=0.0
 var stride=0.0
 var last_door=null
 var rank=2
+var absent=0.0
 var action_left=0.0
 
 func _ready():
@@ -79,6 +80,7 @@ func animate(a,duration=0.0):
 
 func begin():
 	rank=game.progress.level
+	absent=0.0
 	visible=rank!=0
 	collision_layer=16 if visible else 0
 	witness=null
@@ -131,6 +133,16 @@ func stun():
 	timer=12-1.65*rank
 	animate("Fall",.64)
 	game.sound("voice",position)
+
+func banish():
+	if not visible or absent>0:return
+	absent=120.0
+	state="Absent"
+	witness=null
+	last_door=null
+	velocity=Vector3.ZERO
+	hide()
+	collision_layer=0
 
 func think():
 	var player=game.player
@@ -191,7 +203,19 @@ func think():
 			animate("Look",timer)
 
 func _physics_process(dt):
-	if not game.active or not visible:return
+	if not game.active:return
+	if absent>0:
+		absent=maxf(0,absent-dt)
+		if absent==0:
+			# Respawn away from the player, on an existing patrol point.
+			var best=Vector3(0,.05,-8)
+			for point in game.house.patrol:
+				if point.distance_squared_to(game.player.position)>best.distance_squared_to(game.player.position):best=point
+			position=best
+			begin()
+			if visible:go("Patrol",best,12)
+		return
+	if not visible:return
 	timer-=dt
 	action_left-=dt
 	mute-=dt
