@@ -1,136 +1,103 @@
-name: Unity Android
+name: Godot Android
 on:
   push:
-    branches: [main, unity/grandpa-0.2.0]
+    branches: [main, godot/grandpa-0.3.0]
   workflow_dispatch:
     inputs:
-      bake:
-        description: Bake lightmaps and occlusion on a graphics-enabled editor
+      release:
+        description: Sign a release build using the permanent Android keystore
         type: boolean
         default: false
-      publish:
-        description: Publish verified APK to Releases
-        type: boolean
-        default: true
 permissions:
   contents: read
 concurrency:
-  group: ashwick-${{ github.ref }}
-  cancel-in-progress: false
+  group: godot-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.7.2
 jobs:
-  logic:
+  android:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
-      - run: dotnet run --project Tools/Check
-  credentials:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Report missing Unity and signing inputs
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK, Godot and matching Android export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-36"
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable"
+          editor="Godot_v$GODOT_VERSION-stable_linux.x86_64.zip"
+          templates="Godot_v$GODOT_VERSION-stable_export_templates.tpz"
+          for file in "$editor" "$templates" SHA512-SUMS.txt; do
+            curl --retry 4 -fsSL "$base/$file" -o "$file"
+          done
+          grep -F -e "$editor" -e "$templates" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$editor"
+          install -Dm755 "${editor%.zip}" "$HOME/bin/godot"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          unzip -jq "$templates" 'templates/android*' -d "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+      - name: Configure automatic debug signing and import resources
+        run: |
+          godot --version
+          bash Tools/android.sh
+          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          ! grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"
+      - name: Test navigation and gameplay
+        run: |
+          set -euo pipefail
+          for suite in routes gameplay; do
+            timeout 180 godot --headless --fixed-fps 60 --path . --script "tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
+            if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/$suite.log"; then exit 1; fi
+          done
+      - name: Export and verify offline test APK
+        if: ${{ !inputs.release }}
+        run: |
+          godot --headless --path . --export-debug Android dist/Grandpa-0.3.0.apk
+          bash Tools/verify.sh
+      - name: Export and sign production APK
+        if: inputs.release
         env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
           ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
-        run: |
-          missing=0
-          for name in UNITY_EMAIL UNITY_PASSWORD UNITY_LICENSE ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASS ANDROID_KEYALIAS_NAME ANDROID_KEYALIAS_PASS; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing $name. See README.md for activation and signing."
-              if [[ "$name" == UNITY_* ]]; then missing=1; fi
-            fi
-          done
-          exit "$missing"
-  unity-tests:
-    needs: [logic, credentials]
-    runs-on: ubuntu-latest
-    timeout-minutes: 55
-    permissions:
-      contents: read
-      checks: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: game-ci/unity-test-runner@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          testMode: all
-          coverageEnabled: false
-          artifactsPath: artifacts
-          githubToken: ${{ github.token }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Unity-tests
-          path: artifacts
-  apk:
-    runs-on: ubuntu-latest
-    needs: unity-tests
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verify signing inputs
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STOREPASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          KEYALIAS: ${{ secrets.ANDROID_KEYALIAS_NAME }}
-          KEYPASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
-        run: |
-          for name in KEYSTORE STOREPASS KEYALIAS KEYPASS; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing $name. See README.md for Android signing."
-              exit 1
-            fi
-          done
-      - uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: Android
-          customImage: unityci/editor:ubuntu-6000.0.62f1-android-3
-          buildMethod: Nexus.Editor.AndroidBuild.Run
-          buildName: Grandpa-0.2.0
-          versioning: None
-          androidExportType: androidPackage
-          enableGpu: ${{ inputs.bake || false }}
-          customParameters: ${{ inputs.bake && '-bakeAshwick' || '' }}
-      - name: Align, sign and inspect APK
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STOREPASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          KEYALIAS: ${{ secrets.ANDROID_KEYALIAS_NAME }}
-          KEYPASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
-        run: bash Tools/sign.sh
+        run: bash Tools/release.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Grandpa-0.2.0
-          path: dist/Grandpa-0.2.0.apk*
+          name: Grandpa-0.3.0
+          path: |
+            dist/Grandpa-0.3.0.apk
+            dist/Grandpa-0.3.0.apk.sha256
           if-no-files-found: error
-  release:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish)
-    needs: apk
+  publish:
+    needs: android
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Grandpa-0.2.0
+          name: Grandpa-0.3.0
           path: dist
-      - name: Publish signed prerelease
+      - name: Publish APK and checksum
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.release && 'release' || 'debug' }}
         run: |
-          gh release create "v0.2.0-${GITHUB_RUN_NUMBER}" dist/Grandpa-0.2.0.apk dist/Grandpa-0.2.0.apk.sha256 \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title 'Grandpa: No Escape 0.2.0' --notes 'NEXUS PRODUCTION · Android 8+ · ARM64 / ARMv7 · Unity IL2CPP'
+          cd dist
+          sha256sum -c Grandpa-0.3.0.apk.sha256
+          args=()
+          if [[ "$CHANNEL" == debug ]]; then args+=(--prerelease); fi
+          gh release create "godot-0.3.0-$CHANNEL-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" Grandpa-0.3.0.apk Grandpa-0.3.0.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${args[@]}" \
+            --title "Grandpa: No Escape 0.3.0 · Godot · $CHANNEL" \
+            --notes "NEXUS PRODUCTION · Offline APK · ARM64 and ARMv7. A signing certificate change may require uninstalling the old build and losing local saves."

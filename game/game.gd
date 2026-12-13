@@ -1,12 +1,317 @@
 extends Node3D
 
+var progress=preload("res://game/progress.gd").new()
+var house=preload("res://game/estate.gd").new()
+var player=preload("res://game/explorer.gd").new()
+var keeper=preload("res://game/keeper.gd").new()
+var audio=preload("res://game/ambience.gd").new()
+var ui=preload("res://game/interface.gd").new()
+var ru=JSON.parse_string(FileAccess.get_file_as_string("res://data/ru.json"))
+var active=false
+var settings={"ru":OS.get_locale_language()=="ru","sensitivity":1.0,"size":1.0,"quality":1,"fps":60,"scale":.85,"music":.64,"effects":.82,"vibrate":true,"gentle":false,"difficulty":2}
+var loot=[]
+var autosave=0.0
+var save_path="user://ashwick3.json"
+var test_mode=false
+
 func _ready():
-	var model = preload("res://Assets/Models/Keeper.glb").instantiate()
-	add_child(model)
-	var player = model.find_child("AnimationPlayer")
-	print(player.get_animation_list())
-	for a in player.get_animation_list():
-		player.play(a)
-		player.advance(0.01)
-		var bone = model.find_child("Skeleton3D")
-		print(a, " ",player.current_animation_length," ", bone.get_bone_pose_rotation(bone.find_bone("Head")))
+	if FileAccess.file_exists("user://controls.json"):
+		var options=JSON.parse_string(FileAccess.get_file_as_string("user://controls.json"))
+		if options is Dictionary:settings.merge(options,true)
+	progress.level=int(settings.difficulty)
+	add_child(house)
+	house.assemble(progress.world)
+	for node in [player,keeper]:
+		node.game=self
+		add_child(node)
+	keeper.position=Vector3(0,.04,-8)
+	for prop in house.crates:monitor(prop)
+	add_child(audio)
+	audio.setup(self)
+	add_child(ui)
+	ui.setup(self)
+
+func word(value):
+	if settings.ru:return ru.get(value,value)
+	return value.capitalize()
+
+func ray(a,b,mask):
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,mask))
+
+func transmission(a,b):
+	var gain=pow(.64,floor(abs(a.y-b.y)/3.6))
+	if ray(a+Vector3.UP*.45,b+Vector3.UP*.45,3):gain*=.54
+	return gain
+
+func sound(id,at,radius=0,priority=3,gain=.8):
+	audio.play(id,at,gain)
+	if active and radius>0:keeper.hear(at,radius,priority)
+
+func step(at,enemy,radius):
+	var surface="grass" if at.z>14 else "stone" if at.y<-.4 else "wood"
+	var id=surface+str(randi()%3)
+	if abs(at.x)<3 and abs(at.z)<4.6 and randf()<.38:id="creak"
+	sound(id,at,radius,2,.94 if enemy else .55)
+
+func hint(s):
+	ui.notice=s
+	ui.until=Time.get_ticks_msec()+3000
+
+func monitor(obj):
+	obj.contact_monitor=true
+	obj.max_contacts_reported=3
+	obj.body_entered.connect(impact.bind(obj))
+
+func impact(other,obj):
+	if not active or obj.freeze:return
+	var speed=obj.get_meta("speed",obj.linear_velocity.length())
+	if speed<1.4:return
+	var stone=obj.get_meta("id","")=="Stone"
+	if other==keeper and stone and speed>2.5:keeper.stun()
+	if house.bodies.has(other) and house.bodies[other].d.kind=="Window" and speed>3:break_window(house.bodies[other])
+	sound("impact",obj.position,28 if stone else clampf(speed*2.6,4,19),5)
+	obj.set_meta("speed",0)
+
+func spawn(saved):
+	for i in progress.deck.size():
+		var id=progress.deck[i]
+		if id=="" or progress.installed.has(id):continue
+		var prop=RigidBody3D.new()
+		prop.name=id
+		prop.set_meta("id",id)
+		prop.set_meta("home",house.sockets[i])
+		prop.transform=house.sockets[i]
+		if saved.has(id):
+			var point=house.vec(saved[id])
+			if point.length()<47 and point.y> -5:prop.position=point
+		prop.mass=2.5 if id in ["Battery","Engine","Petrol"] else .35
+		prop.collision_layer=4
+		prop.collision_mask=23
+		prop.continuous_cd=true
+		house.add_child(prop)
+		house.model(progress.world.items.find(id),prop)
+		house.collision(prop,Transform3D.IDENTITY,Vector3(.345,.157,.22))
+		monitor(prop)
+		loot.append(prop)
+
+func save():
+	if progress.deck.is_empty():return
+	var record=progress.snapshot()
+	record.loot={}
+	for obj in loot:
+		if is_instance_valid(obj) and obj!=player.held:
+			record.loot[obj.get_meta("id")]=[obj.position.x,obj.position.y,obj.position.z]
+	var file=FileAccess.open(save_path+".new",FileAccess.WRITE)
+	if not file:
+		hint(word("Save failed"))
+		return
+	file.store_string(JSON.stringify(record))
+	file.close()
+	if DirAccess.rename_absolute(save_path+".new",save_path)!=OK:hint(word("Save failed"))
+
+func begin(resume=false):
+	var record={}
+	if resume:
+		record=JSON.parse_string(FileAccess.get_file_as_string(save_path))
+		if not record is Dictionary or not progress.restore(record):
+			hint(word("No save"))
+			return
+	else:
+		progress.level=int(settings.difficulty)
+		if not progress.deal(randi()):return
+	spawn(record.get("loot",{}))
+	for f in house.fixtures:
+		if f.has("board"):f.board.visible=not progress.installed.has("Hammer")
+		if f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
+	player.light.visible=progress.installed.has("Cells") and progress.installed.has("Torch")
+	audio.apply()
+	wake()
+
+func wake():
+	active=false
+	keeper.begin()
+	player.respawn()
+	ui.page="film"
+	ui.fade=1
+	ui.caption=word("Day")+" "+str(progress.day)
+	await get_tree().create_timer(.05 if test_mode else 1.55).timeout
+	ui.caption=""
+	await create_tween().tween_property(ui,"fade",0.0,.05 if test_mode else .9).finished
+	ui.resume()
+	save()
+
+func label(f):
+	var title=word(f.d.n)
+	var todo=progress.needs(f.d.site)
+	if not todo.is_empty():return title+"  ·  "+word(todo[0])
+	if progress.requires_code(f.d.site):return title+"  ·  "+word("Code")
+	var need=progress.blocking(f.d.site)
+	return title if need=="" else title+"  ·  "+word(need)
+
+func break_window(f):
+	f.body.visible=false
+	f.body.set_deferred("collision_layer",0)
+	sound("glass",f.body.position,27,7)
+
+func use(f):
+	var site=f.d.site
+	var at=f.body.position
+	match f.d.kind:
+		"Hide":
+			player.hide_in(f)
+			return
+		"Trap":
+			f.body.visible=false
+			f.body.collision_layer=0
+			sound("click",at,4)
+			return
+		"Bell":
+			sound("impact",at,24,6)
+			if keeper.position.distance_to(at)<5:keeper.stun()
+			return
+		"Window":
+			if player.held:break_window(f)
+			else:hint(word("Throw"))
+			return
+	if player.held:
+		var id=player.held.get_meta("id")
+		if id in progress.needs(site):
+			progress.installed[id]=true
+			player.held.queue_free()
+			player.held=null
+			if id=="Hammer" and f.has("board"):f.board.hide()
+			sound("click",at,4)
+			save()
+			if site=="Memorial" and progress.ready(site):hint(word("Bonus"))
+	if not progress.needs(site).is_empty():
+		hint(label(f))
+		return
+	if progress.requires_code(site):
+		ui.keypad(f)
+		return
+	if progress.EXITS.has(site):
+		if progress.blocking(site)!="":
+			hint(label(f))
+			if site=="Front" and not progress.ready("Alarm"):sound("alarm",at,35,8)
+			return
+		house.toggle(f,true)
+		finish(site)
+		return
+	if f.open and f.d.kind=="Mechanism":
+		hint(word("Done"))
+		return
+	if f.open and f.d.kind=="Door" and min(at.distance_to(player.position),at.distance_to(keeper.position))<.89:return
+	house.toggle(f,not f.open)
+	sound("door" if f.d.kind=="Door" else "click",at,10 if f.d.kind=="Door" else 4)
+
+func hazards(dt):
+	for h in house.hazards:
+		h.cool-=dt
+		if h.cool>0 or player.position.distance_to(h.pos)>.84: continue
+		h.cool=3
+		match h.kind:
+			"Boards":sound("creak",h.pos,3 if player.crouch else 14)
+			"Alarm":
+				if not progress.ready("Alarm") and not player.crouch:sound("alarm",h.pos,31,7)
+			"Rot","Rubble":
+				if player.crouch:continue
+				h.loose.freeze=false
+				h.cool=INF
+				if h.kind=="Rot":player.slow=1.8
+				sound("impact",h.pos,17)
+			"Snare":
+				if not h.trap.body.visible:continue
+				player.slow=3
+				use(h.trap)
+				sound("snap",h.pos,17,6)
+			_:
+				if player.light.visible and h.kind in ["Rat","Spider"]:continue
+				player.slow=1.2
+				sound("rustle",h.pos,17,6)
+
+func _physics_process(dt):
+	if not active:return
+	hazards(dt)
+	for obj in loot+house.crates:
+		if not is_instance_valid(obj) or obj.freeze or obj.sleeping:continue
+		obj.set_meta("speed",obj.linear_velocity.length())
+		if obj.position.y< -5 and obj.has_meta("home"):
+			obj.transform=obj.get_meta("home")
+			obj.linear_velocity=Vector3.ZERO
+	for f in house.fixtures:
+		if not f.open or f.d.kind not in ["Clock","Television"]:continue
+		f.timer-=dt
+		if f.timer<=0:
+			var tv=f.d.kind=="Television"
+			sound("voice" if tv else "tick",f.base.origin,20 if tv else 6,5 if tv else 1)
+			f.timer=1.6 if tv else 1
+	autosave+=dt
+	if autosave>30:
+		save()
+		autosave=0
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_PAUSED and active:
+		save()
+		ui.pause()
+
+func finish(route):
+	if not active:return
+	active=false
+	ui.page="film"
+	ui.caption=""
+	var eye=player.eye
+	var start=eye.global_position
+	var lost=route==""
+	if lost:
+		player.release(false)
+		if not settings.gentle and settings.vibrate and OS.has_feature("android"):Input.vibrate_handheld(280)
+		sound("scare",start,0,0,.15 if settings.gentle else 1)
+		keeper.animate("Catch")
+	else:sound("engine" if route=="Car" else "door",start)
+	var elapsed=0.0
+	var scared=false
+	while elapsed<1:
+		await get_tree().process_frame
+		elapsed+=get_process_delta_time()/(1.8 if lost else 3.2)
+		var t=minf(1,elapsed)
+		match route:
+			"":
+				if not settings.gentle:
+					var head=keeper.face()
+					eye.global_position=start.lerp(head-keeper.basis.z*.43,smoothstep(0,.58,t))
+					eye.look_at(head)
+					if t>.42 and not scared:
+						keeper.animate("Scare")
+						scared=true
+			"Front":
+				eye.global_position=start+Vector3(0,.06*sin(t*28),-6*t)
+				eye.global_rotation=Vector3.ZERO
+			"Gate":
+				eye.global_position=start+Vector3.BACK*6*t
+				eye.global_rotation=Vector3(.36*t,PI*(1-t*t),0)
+			"Car":
+				eye.global_position=start.lerp(Vector3(-8,-2.32,-10),minf(1,4*t))+Vector3.FORWARD*10*t*t
+				eye.global_rotation=Vector3.ZERO
+			"Tunnel":
+				eye.global_position=start+Vector3(0,1.4,5)*t
+				eye.global_rotation=Vector3(.83*t,PI,.06*sin(23*t))
+		ui.fade=smoothstep(.62,1,t)
+	if lost and progress.advance():
+		save()
+		wake()
+		return
+	if lost:
+		keeper.animate("Look")
+		eye.global_position=keeper.position-keeper.basis.z*2+Vector3.UP*.18
+		eye.look_at(keeper.face())
+		sound("thunder",eye.global_position)
+		var tween=create_tween()
+		tween.tween_property(ui,"fade",.15,.42)
+		tween.tween_property(eye,"rotation:z",1.1,.85)
+		tween.tween_property(ui,"fade",1.0,.5)
+		await tween.finished
+	DirAccess.remove_absolute(save_path)
+	ui.caption="GAME OVER" if lost else word("Escaped")+"  /  "+word(route)
+	ui.page="result"
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

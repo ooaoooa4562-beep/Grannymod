@@ -6,7 +6,10 @@ func run():
 	house.assemble(load("res://game/progress.gd").new().world)
 	var map=house.get_world_3d().navigation_map
 	for i in 4: await physics_frame
-	await create_timer(0.4).timeout
+	for frame in 300:
+		if NavigationServer3D.map_get_closest_point_owner(map,Vector3.ZERO).is_valid(): break
+		OS.delay_msec(2)
+		await physics_frame
 	print("map ",NavigationServer3D.map_get_iteration_id(map),NavigationServer3D.map_get_regions(map))
 	var bad=0
 	for point in house.patrol+[Vector3(8,0,27)]:
@@ -18,6 +21,7 @@ func run():
 		var start=ramp.origin-ramp.basis.z*5
 		var end=ramp.origin+ramp.basis.z*5
 		var route=NavigationServer3D.map_get_path(map,start,end,true)
-		print("Ramp ",ramp.origin," path ",route)
+		print("Ramp ",ramp.origin," path points ",route.size())
+		if route.is_empty() or abs(route[-1].y-route[0].y)<3.3:bad+=1
 	print("patrol: ",house.patrol.size()," errors: ",bad)
 	quit(1 if bad else 0)
