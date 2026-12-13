@@ -100,6 +100,9 @@ func release(toss,place=false):
 	held=null
 
 func action(verb):
+	if game.car_stage!=0:
+		game.car_action(verb)
+		return
 	if hidden!=null:
 		if verb=="Use":
 			leaving=true
@@ -120,6 +123,10 @@ func action(verb):
 
 func _physics_process(dt):
 	if not game.active:return
+	if game.car_stage!=0:
+		velocity=Vector3.ZERO
+		prompt=game.word("Start engine" if game.car_stage==1 else "Drive out" if game.shutter_clear() else "Open garage shutter")
+		return
 	var ui=game.ui
 	var look=ui.look*game.settings.sensitivity*.003
 	ui.look=Vector2.ZERO
