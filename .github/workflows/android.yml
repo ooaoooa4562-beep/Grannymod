@@ -28,6 +28,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Install SDK, Godot and matching Android export templates
         shell: bash
         run: |
@@ -54,7 +57,7 @@ jobs:
       - name: Test navigation and gameplay
         run: |
           set -euo pipefail
-          for suite in routes gameplay; do
+          for suite in routes reach gameplay; do
             timeout 180 godot --headless --fixed-fps 60 --path . --script "tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
             if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/$suite.log"; then exit 1; fi
           done
