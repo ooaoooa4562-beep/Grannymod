@@ -142,5 +142,11 @@
   "Scrap": "Металл",
   "ToyKey": "Игрушечный ключ",
   "Note": "Записка",
-  "Rotor": "Ротор"
+  "Rotor": "Ротор",
+  "Walk outside": "Выйдите за порог",
+  "Barricade removed": "Доска снята",
+  "Lock removed": "Замок открыт",
+  "Code saved": "Код записан:",
+  "Alarm disabled": "Сигнализация отключена",
+  "Front escape": "Побег через дверь"
 }
