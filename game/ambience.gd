@@ -56,12 +56,18 @@ func setup(g):
 		channel.unit_size=2.1
 		add_child(channel)
 		channels.append(channel)
-	for id in ["menu","chase"]:
+	for id in ["menu","chase","background"]:
 		var music=AudioStreamPlayer.new()
 		var source="res://Assets/Audio/"+id+".wav"
 		if id=="chase" and ResourceLoader.exists("res://Assets/Audio/chase_custom.ogg"):
 			source="res://Assets/Audio/chase_custom.ogg"
-		music.stream=load(source)
+		if id=="background":source="res://Assets/Audio/background_custom.ogg"
+		if ResourceLoader.exists(source):
+			music.stream=load(source).duplicate()
+			if id=="background" and music.stream is AudioStreamOggVorbis:
+				music.stream.loop=true
+				music.stream.loop_offset=0.0
+		music.process_mode=Node.PROCESS_MODE_ALWAYS
 		add_child(music)
 		music.volume_db=-80
 		songs[id]=music
@@ -141,15 +147,24 @@ func _process(dt):
 func chase_is_active() -> bool:
 	return game.active and not get_tree().paused and game.keeper.visible and game.keeper.state=="Chase" and game.player.hidden==null
 
+func music_gain(id:String) -> float:
+	if id=="background":return float(game.settings.get("background_music",.35))*.55
+	if id=="chase":return float(game.settings.get("chase_music",game.settings.music))*.55
+	return float(game.settings.music)*.55
+
 func update_music():
 	var chase=chase_is_active()
-	var menu=not game.active and game.ui.page in ["home","splash"] and not get_tree().paused
+	var paused=get_tree().paused
+	var session=game.active or (paused and game.ui.page in ["pause","settings","audio_settings","code"])
+	var menu=not session and game.ui.page in ["home","splash","difficulty","help","extras","credits","settings","audio_settings"]
 	for id in songs:
 		var music: AudioStreamPlayer=songs[id]
-		var wanted=chase if id=="chase" else menu
+		var wanted=chase if id=="chase" else session if id=="background" else menu
 		if not wanted:
-			if music.playing: music.stop()
+			if music.playing:music.stop()
 			continue
-		music.volume_db=linear_to_db(max(.0001,.55*game.settings.music))
-		if not music.playing and DisplayServer.get_name()!="headless":
-			music.play(0.0)
+		# Keep the background timeline running silently during a chase.
+		var gain=music_gain(id)
+		if id=="background" and chase:gain=0.0
+		music.volume_db=linear_to_db(maxf(.0001,gain)) if gain>0.0 else -80.0
+		if music.stream!=null and not music.playing and DisplayServer.get_name()!="headless":music.play(0.0)
