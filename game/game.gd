@@ -13,6 +13,7 @@ var settings={"ru":OS.get_locale_language()=="ru","sensitivity":1.0,"size":1.0,"
 var loot=[]
 var autosave=0.0
 var save_path="user://ashwick3.json"
+var starting=false
 var test_mode=false
 var front_exit=null
 var gate_exit=null
@@ -264,9 +265,9 @@ func spawn(saved):
 		prop.set_meta("slot",i)
 		prop.set_meta("home",house.sockets[i])
 		prop.transform=house.sockets[i]
-		if saved.has(id):
+		if saved.has(id) and saved[id] is Array and saved[id].size()==3:
 			var point=house.vec(saved[id])
-			if point.length()<47 and point.y> -5:prop.position=point
+			if point.is_finite() and point.length()<60 and point.y> -5:prop.position=point
 		prop.mass=2.5 if id in ["Battery","Engine","Petrol"] else .35
 		prop.collision_layer=4
 		prop.collision_mask=23
@@ -288,8 +289,11 @@ func save():
 	var record=progress.snapshot()
 	record.loot={}
 	for obj in loot:
-		if is_instance_valid(obj) and obj!=player.held and not obj.has_meta("sealed"):
-			record.loot[obj.get_meta("id")]=[obj.position.x,obj.position.y,obj.position.z]
+		if is_instance_valid(obj) and not obj.is_queued_for_deletion() and not obj.has_meta("sealed"):
+			var point=obj.global_position
+			if obj==player.held:point=obj.get_meta("home").origin
+			record.loot[obj.get_meta("id")]=[point.x,point.y,point.z]
+	record["keeper_absent"]=keeper.absent
 	var file=FileAccess.open(save_path+".new",FileAccess.WRITE)
 	if not file:
 		hint(word("Save failed"))
@@ -299,16 +303,20 @@ func save():
 	if DirAccess.rename_absolute(save_path+".new",save_path)!=OK:hint(word("Save failed"))
 
 func begin(resume=false):
-	if OS.has_feature("android"):print("Ashwick session started")
+	if starting or active:return
+	starting=true
 	var record={}
 	if resume:
 		record=JSON.parse_string(FileAccess.get_file_as_string(save_path))
 		if not record is Dictionary or not progress.restore(record):
 			hint(word("No save"))
+			starting=false
 			return
 	else:
 		progress.level=int(settings.difficulty)
-		if not progress.deal(randi()):return
+		if not progress.deal(randi()):
+			starting=false
+			return
 	spawn(record.get("loot",{}))
 	for f in house.fixtures:
 		if f.d.site=="Front":
@@ -323,16 +331,20 @@ func begin(resume=false):
 		elif f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
 	refresh_gate()
 	loot_upgrade.refresh()
+	loot_upgrade.restore_positions(record.get("loot",{}))
 	player.light.visible=progress.installed.has("Cells") and progress.installed.has("Torch")
 	audio.apply()
-	wake()
+	wake(float(record.get("keeper_absent",0.0)))
 
-func wake():
+func wake(saved_absence:float=0.0):
 	active=false
 	tunnel_stage=0
 	gate_stage=0
 	if car_stage!=0:leave_car()
 	keeper.begin()
+	if saved_absence>0 and keeper.visible:
+		keeper.banish()
+		keeper.absent=clampf(saved_absence,0,120)
 	loot_upgrade.notice_left=0
 	player.respawn()
 	ui.page="film"
@@ -342,7 +354,9 @@ func wake():
 	ui.caption=""
 	await create_tween().tween_property(ui,"fade",0.0,.05 if test_mode else .9).finished
 	ui.resume()
+	starting=false
 	save()
+	if OS.has_feature("android"):print("Ashwick session started")
 
 func front_is_open() -> bool:
 	return progress.unlocked.has("FrontOpened") and progress.ready("Front") and progress.blocking("Front")==""
@@ -602,11 +616,13 @@ func _physics_process(dt):
 			return
 	hazards(dt)
 	for obj in loot+house.crates:
-		if not is_instance_valid(obj) or obj.freeze or obj.sleeping:continue
-		obj.set_meta("speed",obj.linear_velocity.length())
-		if obj.position.y< -5 and obj.has_meta("home"):
-			obj.transform=obj.get_meta("home")
+		if not is_instance_valid(obj) or obj.is_queued_for_deletion() or obj==player.held or obj.has_meta("sealed"):continue
+		if obj.has_meta("home") and (obj.global_position.y< -5.5 or obj.global_position.length()>65):
+			obj.global_transform=obj.get_meta("home")
 			obj.linear_velocity=Vector3.ZERO
+			obj.angular_velocity=Vector3.ZERO
+			obj.sleeping=false
+		if not obj.freeze and not obj.sleeping:obj.set_meta("speed",obj.linear_velocity.length())
 	for f in house.fixtures:
 		if not f.open or f.d.kind not in ["Clock","Television"]:continue
 		f.timer-=dt
@@ -641,6 +657,7 @@ func finish(route):
 	var start=eye.global_position
 	var lost=route==""
 	if lost:
+		player.hidden=null
 		player.release(false)
 		if not settings.gentle and settings.vibrate and OS.has_feature("android"):Input.vibrate_handheld(280)
 		sound("scare",start,0,0,.15 if settings.gentle else 1)
