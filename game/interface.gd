@@ -23,6 +23,10 @@ var digits=""
 var font=ThemeDB.fallback_font
 var center=Vector2(160,560)
 var menu_act=0.0
+const INTRO_DURATION=10.0
+var intro_clock=0.0
+var intro_cues=0
+var intro_sound: AudioStreamPlayer
 
 func setup(g):
 	game=g
@@ -30,16 +34,46 @@ func setup(g):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	# Play only on application launch, not on returning to the menu.
+	if get_tree().root.has_meta("nexus_intro_seen"):
+		page="home"
+	else:
+		get_tree().root.set_meta("nexus_intro_seen",true)
+		intro_sound=AudioStreamPlayer.new()
+		add_child(intro_sound)
+
+func intro_hit(asset:String):
+	if intro_sound==null or DisplayServer.get_name()=="headless":return
+	intro_sound.stream=load("res://Assets/Audio/"+asset+".wav")
+	intro_sound.volume_db=linear_to_db(maxf(.0001,game.settings.effects*.5))
+	intro_sound.play()
+
+func finish_intro():
+	if intro_sound!=null:intro_sound.stop()
+	page="home"
+	reset_input()
 
 func _process(dt):
 	if not game:return
 	clock+=dt
-	if page=="splash" and clock>1.8:page="home"
+	if page=="splash":
+		intro_clock=minf(INTRO_DURATION,intro_clock+dt)
+		if intro_clock>=3.15 and intro_cues==0:
+			intro_cues=1
+			intro_hit("thunder")
+		if intro_clock>=5.4 and intro_cues==1:
+			intro_cues=2
+			intro_hit("impact")
+		if intro_clock>=INTRO_DURATION:finish_intro()
 	if page in ["home","splash","difficulty","help","extras","credits"] or page=="settings" and previous=="home":
 		var eye=game.player.eye
 		var at=game.keeper.position
 		eye.global_position=at+Vector3(.55,1.52+.022*sin(clock),-1.35)
 		eye.look_at(at+Vector3(.54,1.31,0))
+		if page=="splash":
+			var pan=smoothstep(3.0,8.8,intro_clock)
+			eye.global_position=at+Vector3(lerpf(1.75,.55,pan),lerpf(1.1,1.52,pan),lerpf(-3.2,-1.35,pan))
+			eye.look_at(at+Vector3(lerpf(.05,.54,pan),1.31,0))
 		if clock>menu_act:
 			var next="Idle" if menu_act==0 else "Idle" if game.keeper.clip!="Idle" else "Search"
 			game.keeper.animate(next)
@@ -75,6 +109,12 @@ func keypad(f):
 
 func _input(e):
 	if not game:return
+	if page=="splash":
+		if intro_clock>=2.0:
+			if e is InputEventKey and e.pressed and not e.echo:finish_intro()
+			elif e is InputEventScreenTouch and e.pressed:finish_intro()
+			elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:finish_intro()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
 			if game.active:pause()
@@ -233,14 +273,12 @@ func _draw():
 					round_button("Throw",Vector2(size.x-98-2.55*r,size.y-98-2.55*r),r,game.word("Throw"))
 					round_button("Place",Vector2(size.x-98-5*r,size.y-98),r,game.word("Place"))
 			round_button("Use",Vector2(size.x-98,size.y-98),r*1.17,game.word("Leave" if p.hidden!=null else "Use"))
-	elif page in ["splash","film","result"]:
+	elif page=="splash":
+		draw_intro(full)
+	elif page in ["film","result"]:
 		draw_rect(full,Color(.01,.009,.007,fade if page=="film" else 1))
-		if page=="splash":
-			text("N E X U S    P R O D U C T I O N",x,y,38,IVORY,true)
-			draw_rect(Rect2(x-110,y+40,220*minf(1,clock/1.6),3),RED)
-		else:
-			text(caption,x,y,48,IVORY,true)
-			if page=="result":button("Again",x-132,y+128,264,63,game.word("Back"))
+		text(caption,x,y,48,IVORY,true)
+		if page=="result":button("Again",x-132,y+128,264,63,game.word("Back"))
 	elif page=="home":
 		draw_rect(full,Color(0,0,0,.16))
 		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x*.62,0),Vector2(size.x*.62,size.y),Vector2(0,size.y)]),PackedColorArray([Color(0,0,0,.78),Color.TRANSPARENT,Color.TRANSPARENT,Color(0,0,0,.78)]))
@@ -290,3 +328,44 @@ func _draw():
 					text("   /   ".join(names),x,208+i*125,23,IVORY,true)
 					i+=1
 	if until>Time.get_ticks_msec():text(notice,x,size.y-55,24,GOLD,true)
+
+# Cinematic drawn at viewport resolution: no video decoder or extra media.
+func draw_intro(full:Rect2):
+	var t=intro_clock
+	var x=size.x*.5
+	var y=size.y*.5
+	var reveal=smoothstep(3.0,4.7,t)
+	var blackout=smoothstep(8.8,10.0,t)
+	draw_rect(full,Color(.007,.006,.008,lerpf(1.0,.48,reveal)))
+	var bar=size.y*.10
+	draw_rect(Rect2(0,0,size.x,bar),Color(.004,.003,.005))
+	draw_rect(Rect2(0,size.y-bar,size.x,bar),Color(.004,.003,.005))
+	# Slow deterministic ember movement; no flashing effects.
+	for i in 30:
+		var px=fposmod(float(i)*163.73+t*(4.0+float(i%5)),size.x)
+		var py=bar+fposmod(float(i)*79.31-t*(6.0+float(i%4)),maxf(1.0,size.y-2*bar))
+		var alpha=.09+.12*(.5+.5*sin(float(i)*2.1+t*.8))
+		draw_circle(Vector2(px,py),1.0+float(i%3)*.45,Color(.68,.26,.12,alpha))
+	var studio=smoothstep(.35,1.2,t)*(1.0-smoothstep(2.25,3.35,t))
+	if studio>.001:
+		var scale_factor=lerpf(.85,1.0,smoothstep(.35,2.0,t))
+		var reach=44.0*scale_factor
+		var c=Vector2(x,y-56)
+		var ink=Color(GOLD,studio)
+		var trace=smoothstep(.45,1.4,t)
+		draw_line(c+Vector2(-reach,-reach),c+Vector2(lerpf(-reach,reach,trace),lerpf(-reach,reach,trace)),ink,6.0,true)
+		draw_line(c+Vector2(reach,-reach),c+Vector2(lerpf(reach,-reach,trace),lerpf(-reach,reach,trace)),ink,6.0,true)
+		text("N E X U S",x,y+31,40,Color(IVORY,studio),true)
+		text("P R O D U C T I O N",x,y+65,19,Color(GOLD,studio),true)
+	var title_alpha=smoothstep(5.0,6.05,t)*(1.0-blackout)
+	if title_alpha>.001:
+		var drift=lerpf(21.0,0.0,smoothstep(5.0,7.0,t))
+		var headline=clampi(int(size.x*.09),52,122)
+		text("GRANDPA",x,y+drift,headline,Color(IVORY,title_alpha),true)
+		var length=size.x*.26*smoothstep(5.35,7.1,t)
+		draw_rect(Rect2(x-length*.5,y+27,length,2.0),Color(RED,title_alpha))
+		text("N O   E S C A P E",x,y+69,30,Color(GOLD,title_alpha),true)
+		text("FIVE DAYS. ONE WAY OUT.",x,y+118,19,Color(IVORY,title_alpha*.72),true)
+	if t>=2.0 and t<9.0:
+		text("Коснись, чтобы пропустить" if game.settings.ru else "Tap to skip",x,size.y-24,17,Color(IVORY,.50),true)
+	if blackout>0.0:draw_rect(full,Color(0,0,0,blackout))
