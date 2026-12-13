@@ -1,0 +1,70 @@
+name: Capture real Godot trailer
+on:
+  push:
+    branches: [trailer/real-gameplay]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: trailer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GODOT_VERSION: 4.7.2
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and capture tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth ffmpeg espeak-ng libgl1-mesa-dri
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable"
+          editor="Godot_v$GODOT_VERSION-stable_linux.x86_64.zip"
+          curl --retry 4 -fsSL "$base/$editor" -o "$editor"
+          curl --retry 4 -fsSL "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          grep -F "$editor" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$editor"
+          install -Dm755 "${editor%.zip}" "$HOME/bin/godot"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: Import actual game resources
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Record actual gameplay with Godot Movie Maker
+        run: |
+          set -euo pipefail
+          mkdir -p trailer
+          xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --resolution 1280x720 --fixed-fps 24 --write-movie "$RUNNER_TEMP/gameplay.avi" --script Tools/trailer_capture.gd 2>&1 | tee trailer/capture.log
+          grep -F 'TRAILER_CAPTURE_COMPLETE' trailer/capture.log
+          if grep -E 'SCRIPT ERROR|^ERROR:' trailer/capture.log; then exit 1; fi
+          test -s "$RUNNER_TEMP/gameplay.avi"
+      - name: Edit studio intro, recorded shots, character voice and release date
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          F=(-vf 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p' -c:v libx264 -preset fast -crf 19 -c:a aac -ar 48000 -ac 2)
+          ffmpeg -hide_banner -loglevel error -y -i "$GITHUB_WORKSPACE/Assets/Video/grandpa_intro.ogv" -t 4 "${F[@]}" studio.mp4
+          # The movie starts with one second of scene initialization.
+          ffmpeg -hide_banner -loglevel error -y -ss 1 -i gameplay.avi -t 52 "${F[@]}" game.mp4
+          espeak-ng -v en-us+m3 -p 22 -s 102 -w voice1.wav "I can hear you."
+          espeak-ng -v en-us+m3 -p 19 -s 96 -w voice2.wav "You cannot hide forever."
+          espeak-ng -v en-us+m3 -p 24 -s 112 -w voice3.wav "There you are!"
+          ffmpeg -hide_banner -loglevel error -y -i game.mp4 -i voice1.wav -i voice2.wav -i voice3.wav -filter_complex '[1:a]asetrate=19000,aresample=48000,aecho=0.8:0.65:90:0.23,volume=0.85,adelay=24000:all=1[v1];[2:a]asetrate=19000,aresample=48000,aecho=0.8:0.65:110:0.24,volume=0.85,adelay=28000:all=1[v2];[3:a]asetrate=19500,aresample=48000,aecho=0.8:0.65:80:0.22,volume=0.95,adelay=34000:all=1[v3];[0:a]volume=0.75[base];[base][v1][v2][v3]amix=inputs=4:duration=first:normalize=0,alimiter=limit=0.90[a]' -map 0:v -map '[a]' -c:v copy -c:a aac -ar 48000 -ac 2 -t 52 voiced.mp4
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'color=c=0x090909:s=1280x720:r=24:d=4' -f lavfi -i 'anullsrc=r=48000:cl=stereo' -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf:text='GRANDPA':fontsize=94:fontcolor=0xe8dfcf:x=(w-tw)/2:y=215,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='NO ESCAPE':fontsize=34:fontcolor=0xb5775d:x=(w-tw)/2:y=325,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='20 December':fontsize=57:fontcolor=white:x=(w-tw)/2:y=460,fade=t=in:st=0:d=0.45,fade=t=out:st=3.5:d=0.5,format=yuv420p" -t 4 -c:v libx264 -preset fast -crf 19 -c:a aac -ar 48000 -ac 2 date.mp4
+          printf "file 'studio.mp4'\nfile 'voiced.mp4'\nfile 'date.mp4'\n" > edit.txt
+          ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i edit.txt -c:v libx264 -preset fast -crf 19 -c:a aac -ar 48000 -ac 2 -t 60 -movflags +faststart "$GITHUB_WORKSPACE/trailer/Grandpa_Real_Gameplay_Trailer.mp4"
+          ffprobe -v error -show_entries format=duration -of default=nw=1 "$GITHUB_WORKSPACE/trailer/Grandpa_Real_Gameplay_Trailer.mp4" | tee "$GITHUB_WORKSPACE/trailer/duration.txt"
+          ffmpeg -hide_banner -loglevel error -y -ss 30 -i "$GITHUB_WORKSPACE/trailer/Grandpa_Real_Gameplay_Trailer.mp4" -frames:v 1 "$GITHUB_WORKSPACE/trailer/preview.jpg"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Grandpa-real-gameplay-trailer
+          path: trailer/
+          if-no-files-found: error
