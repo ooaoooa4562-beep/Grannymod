@@ -1,0 +1,5 @@
+{
+  "name": "Nexus.PlayTests",
+  "optionalUnityReferences": ["TestAssemblies"],
+  "references": ["Nexus","Unity.AI.Navigation","Unity.InputSystem"]
+}

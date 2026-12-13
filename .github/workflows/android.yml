@@ -1,0 +1,127 @@
+name: Unity Android
+on:
+  push:
+    branches: [main, unity/grandpa-0.2.0]
+  workflow_dispatch:
+    inputs:
+      bake:
+        description: Bake lightmaps and occlusion on a graphics-enabled editor
+        type: boolean
+        default: false
+      publish:
+        description: Publish verified APK to Releases
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: ashwick-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet run --project Tools/Check
+      - name: Check Unity license inputs
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          for name in UNITY_EMAIL UNITY_PASSWORD UNITY_LICENSE; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing $name. See README.md for Unity activation."
+              exit 1
+            fi
+          done
+  unity-tests:
+    needs: logic
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          testMode: all
+          coverageEnabled: false
+          artifactsPath: artifacts
+          githubToken: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Unity-tests
+          path: artifacts
+  apk:
+    runs-on: ubuntu-latest
+    needs: unity-tests
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify signing inputs
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STOREPASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEYALIAS: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          KEYPASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+        run: |
+          for name in KEYSTORE STOREPASS KEYALIAS KEYPASS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing $name. See README.md for Android signing."
+              exit 1
+            fi
+          done
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          customImage: unityci/editor:ubuntu-6000.0.62f1-android-3
+          buildMethod: Nexus.Editor.AndroidBuild.Run
+          buildName: Grandpa-0.2.0
+          versioning: None
+          androidExportType: androidPackage
+          enableGpu: ${{ inputs.bake || false }}
+          customParameters: ${{ inputs.bake && '-bakeAshwick' || '' }}
+      - name: Align, sign and inspect APK
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STOREPASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEYALIAS: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          KEYPASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+        run: bash Tools/sign.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Grandpa-0.2.0
+          path: dist/Grandpa-0.2.0.apk*
+          if-no-files-found: error
+  release:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Grandpa-0.2.0
+          path: dist
+      - name: Publish signed prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.2.0-${GITHUB_RUN_NUMBER}" dist/Grandpa-0.2.0.apk dist/Grandpa-0.2.0.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title 'Grandpa: No Escape 0.2.0' --notes 'NEXUS PRODUCTION · Android 8+ · ARM64 / ARMv7 · Unity IL2CPP'

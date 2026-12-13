@@ -1,0 +1,6 @@
+{
+  "name": "Nexus.EditTests",
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "references": ["Nexus","Nexus.Editor","Unity.AI.Navigation"]
+}
