@@ -43,6 +43,7 @@ func setup(g):
 	# Play only on application launch, not on returning to the menu.
 	if get_tree().root.has_meta("nexus_intro_seen"):
 		page="home"
+		if OS.has_feature("android"):print("Ashwick menu ready")
 	else:
 		get_tree().root.set_meta("nexus_intro_seen",true)
 		intro_sound=AudioStreamPlayer.new()
@@ -79,6 +80,7 @@ func finish_intro():
 	if intro_sound!=null:intro_sound.stop()
 	page="home"
 	reset_input()
+	if OS.has_feature("android"):print("Ashwick menu ready")
 
 func _process(dt):
 	if not game:return
@@ -144,6 +146,7 @@ func keypad(f):
 func _input(e):
 	if not game:return
 	if page=="audio_settings" and volume_input(e):return
+	if game.starting and page=="film":return
 	if page in ["splash","intro_video"]:
 		if intro_clock>=2.0:
 			if e is InputEventKey and e.pressed and not e.echo:finish_intro()
@@ -157,7 +160,7 @@ func _input(e):
 				persist_volume()
 				page=audio_previous
 			elif get_tree().paused:resume()
-			elif page!="film":page="home"
+			elif page!="film" and page!="intro_video" and page!="splash":page="home"
 		elif game.active:
 			var keys={KEY_E:"Use",KEY_Q:"Throw",KEY_F:"Place",KEY_C:"Crouch",KEY_R:"Fire"}
 			if keys.has(e.keycode):game.player.action(keys[e.keycode])
