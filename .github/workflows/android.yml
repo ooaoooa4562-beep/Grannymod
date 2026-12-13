@@ -47,6 +47,7 @@ jobs:
           unzip -q "$editor"
           install -Dm755 "${editor%.zip}" "$HOME/bin/godot"
           echo "$HOME/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
           unzip -jq "$templates" 'templates/android*' -d "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
       - name: Configure automatic debug signing and import resources
         run: |
