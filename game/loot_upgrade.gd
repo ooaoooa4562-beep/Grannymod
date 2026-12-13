@@ -4,6 +4,7 @@ var game
 var weapons={}
 var cooldown=0.0
 var notice_left=0.0
+var bucket:Node3D
 var headshot_audio=AudioStreamPlayer.new()
 
 func setup(g):
@@ -11,6 +12,7 @@ func setup(g):
 	add_child(headshot_audio)
 	if ResourceLoader.exists("res://Assets/Audio/headshot.ogg"):
 		headshot_audio.stream=load("res://Assets/Audio/headshot.ogg")
+	else:headshot_audio.stream=preload("res://game/headshot_audio.gd").stream()
 
 func fixture(site):
 	for f in game.house.fixtures:
@@ -25,6 +27,17 @@ func cache_allowed(obj):
 		42:return game.progress.unlocked.has("CupboardOpened")
 		43:return game.progress.ready("CutCache")
 	return true
+
+func raise_bucket(f):
+	if not is_instance_valid(bucket):
+		bucket=Node3D.new()
+		game.house.add_child(bucket)
+		bucket.position=f.base.origin+Vector3(0,.25,0)
+		piece(bucket,Vector3.ZERO,Vector3(.39,.32,.39),"Rust","Cylinder")
+		piece(bucket,Vector3.UP*.27,Vector3(.035,.35,.035),"Oak")
+	var tween=create_tween()
+	tween.tween_property(bucket,"position:y",f.base.origin.y+.85,.85)
+	refresh()
 
 func refresh():
 	for obj in game.loot:
@@ -75,7 +88,7 @@ func ammo():
 	return int(game.progress.unlocked.get(game.player.held.get_meta("id")+"Ammo",0))
 
 func fire():
-	if not held_weapon() or cooldown>0 or not game.active:return
+	if not held_weapon() or cooldown>0 or not game.active or game.player.hidden!=null or game.car_stage!=0:return
 	var id=game.player.held.get_meta("id")
 	if ammo()<=0:
 		game.hint(game.word("No ammo"))
