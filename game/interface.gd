@@ -316,6 +316,14 @@ func _draw():
 			for i in tunnel_rows.size():
 				var row=tunnel_rows[i]
 				text(("✓  " if row[1] else "–  ")+row[0],tunnel_x+12,68+i*24,17,Color("a4d39a") if row[1] else IVORY)
+		if (game.gate_exit!=null and p.position.distance_to(game.gate_exit.base.origin)<3.5) or (game.gate_dynamo!=null and p.position.distance_to(game.gate_dynamo.base.origin)<3.5):
+			var gate_rows=game.gate_status()
+			var gate_x=size.x*.5-146
+			draw_rect(Rect2(gate_x,22,292,33+gate_rows.size()*24),SHADOW)
+			text(game.word("Gate escape"),gate_x+12,44,19,GOLD)
+			for i in gate_rows.size():
+				var row=gate_rows[i]
+				text(("✓  " if row[1] else "–  ")+row[0],gate_x+12,68+i*24,17,Color("a4d39a") if row[1] else IVORY)
 		center=Vector2(162,size.y-158)
 		if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or game.test_mode:
 			round_button("Pause",Vector2(size.x-72,60),34,"II")
