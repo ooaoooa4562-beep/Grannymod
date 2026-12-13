@@ -167,5 +167,21 @@
   "Gate opened": "Ворота открыты",
   "Start generator": "Запустите генератор",
   "Run along the road": "Бегите по дороге",
-  "Gate escape": "Побег через ворота"
+  "Gate escape": "Побег через ворота",
+  "Knife": "Нож для верёвки",
+  "WeaponKey": "Ключ от оружейного ящика",
+  "ShotgunPartA": "Деталь дробовика 1",
+  "ShotgunPartB": "Деталь дробовика 2",
+  "ShotgunPartC": "Деталь дробовика 3",
+  "GunBench": "Стол сборки",
+  "WeaponBox": "Оружейный ящик",
+  "Cupboard": "Шкаф",
+  "CutCache": "Перевязанный ящик",
+  "Shotgun": "Дробовик",
+  "Crossbow": "Арбалет",
+  "Fire": "Стрелять",
+  "No ammo": "Нет зарядов",
+  "Raise bucket": "Поднять ведро",
+  "Bucket raised": "Ведро поднято",
+  "Keeper absent 2 minutes": "Деда не будет в доме в течение 2 минут"
 }
