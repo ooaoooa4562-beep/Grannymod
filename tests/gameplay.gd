@@ -93,6 +93,22 @@ func run():
 	var k=game.keeper
 	var h=game.house
 	check(game.active and not k.visible,"practice")
+	var old_gain=game.settings.background_music
+	game.ui.pause()
+	game.ui.click("Audio settings")
+	check(game.ui.page=="audio_settings" and paused,"audio controls available during game")
+	game.ui.set_volume("Background music",0.0)
+	check(game.audio.music_gain("background")==0.0,"background mute")
+	game.ui.set_volume("Background music",.7)
+	check(is_equal_approx(game.audio.music_gain("background"),.385),"live background volume")
+	game.ui.set_volume("Background music",old_gain)
+	var bg=game.audio.songs["background"]
+	if ResourceLoader.exists("res://Assets/Audio/background_custom.ogg"):
+		check(bg.stream!=null and bg.stream.loop,"background loops")
+	game.ui.click("Back")
+	check(game.ui.page=="pause","return to pause from sound settings")
+	game.ui.resume()
+	check(game.active and not paused,"resume after sound adjustment")
 	check(abs(p.position.y-3.6)<.07,"bedroom floor")
 	check(h.sockets.size()==49 and game.loot.size()==42,"spawn")
 	for item in game.loot:
