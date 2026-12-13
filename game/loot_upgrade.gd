@@ -5,6 +5,8 @@ var weapons={}
 var cooldown=0.0
 var notice_left=0.0
 var bucket:Node3D
+var well_busy=false
+var special_hits=0
 var headshot_audio=AudioStreamPlayer.new()
 
 func setup(g):
@@ -23,21 +25,35 @@ func cache_allowed(obj):
 	var slot=int(obj.get_meta("slot",-1))
 	match slot:
 		7:return game.progress.ready("Safe")
-		41:return game.progress.unlocked.has("WellRaised") and game.progress.ready("Well")
+		41:return not well_busy and game.progress.unlocked.has("WellRaised") and game.progress.ready("Well")
 		42:return game.progress.unlocked.has("CupboardOpened")
 		43:return game.progress.ready("CutCache")
+	if slot>=0 and slot<game.progress.world.locks.size():
+		for site in game.progress.world.locks[slot]:
+			if not game.progress.ready(site):return false
 	return true
 
 func raise_bucket(f):
+	if well_busy:return
+	well_busy=true
 	if not is_instance_valid(bucket):
 		bucket=Node3D.new()
 		game.house.add_child(bucket)
 		bucket.position=f.base.origin+Vector3(0,.25,0)
 		piece(bucket,Vector3.ZERO,Vector3(.39,.32,.39),"Rust","Cylinder")
 		piece(bucket,Vector3.UP*.27,Vector3(.035,.35,.035),"Oak")
-	var tween=create_tween()
+	var tween=create_tween().set_parallel(true)
 	tween.tween_property(bucket,"position:y",f.base.origin.y+.85,.85)
+	for obj in game.loot:
+		if not is_instance_valid(obj) or obj.get_meta("slot",-1)!=41 or not obj.has_meta("sealed"):continue
+		var target=obj.get_meta("home").origin
+		obj.global_position=target-Vector3.UP*.65
+		obj.show()
+		tween.tween_property(obj,"global_position",target,.85)
+	await tween.finished
+	well_busy=false
 	refresh()
+	game.save()
 
 func refresh():
 	for obj in game.loot:
@@ -101,9 +117,11 @@ func fire():
 	game.sound("impact" if id=="Shotgun" else "snap",start,26 if id=="Shotgun" else 7,6,.55)
 	if hit and hit.collider==game.keeper and game.keeper.visible:
 		var special=id=="Shotgun" and hit.position.distance_to(game.keeper.face())<.35
-		if special and headshot_audio.stream!=null and DisplayServer.get_name()!="headless":
-			headshot_audio.volume_db=linear_to_db(maxf(.0001,game.settings.effects))
-			headshot_audio.play()
+		if special:
+			special_hits+=1
+			if headshot_audio.stream!=null and DisplayServer.get_name()!="headless":
+				headshot_audio.volume_db=linear_to_db(maxf(.0001,game.settings.effects))
+				headshot_audio.play()
 		game.keeper.banish()
 		notice_left=5.0
 	game.save()
