@@ -96,6 +96,17 @@ func spawn_weapon(id,f):
 	game.loot.append(prop)
 	if not game.progress.unlocked.has(id+"Ammo"):game.progress.unlocked[id+"Ammo"]=3
 
+func restore_positions(saved):
+	if not saved is Dictionary:return
+	for id in weapons:
+		var prop=weapons[id]
+		if not saved.has(id) or not saved[id] is Array or saved[id].size()!=3:continue
+		var point=game.house.vec(saved[id])
+		if not point.is_finite() or point.length()>60 or point.y< -5:continue
+		prop.global_position=point
+		prop.freeze=false
+		prop.sleeping=false
+
 func held_weapon():
 	return game.player.held!=null and game.player.held.has_meta("weapon")
 
