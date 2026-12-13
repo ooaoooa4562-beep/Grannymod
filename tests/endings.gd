@@ -103,6 +103,38 @@ func run():
 			g.queue_free()
 			await process_frame
 			continue
+		if ending=="Tunnel":
+			check(g.active and g.tunnel_is_open() and route.open,"tunnel repair not instant victory")
+			var saved=JSON.parse_string(FileAccess.get_file_as_string(FILE))
+			var restored=load("res://game/progress.gd").new()
+			check(restored.restore(saved) and restored.unlocked.has("TunnelOpened"),"tunnel opening saved")
+			g.progress.level=3
+			check(not g.tunnel_is_open(),"hard requires library")
+			g.progress.installed["Book"]=true
+			check(g.tunnel_is_open(),"library unlocked")
+			g.progress.level=4
+			check(not g.tunnel_is_open(),"extreme requires safe")
+			g.progress.level=0
+			g.finish("Tunnel")
+			check(g.active,"cannot win without walking tunnel")
+			await create_timer(.7).timeout
+			g.player.position=Vector3(8,.05,26.1)
+			g.player.rotation=Vector3(0,PI,0)
+			g.player.eye.rotation=Vector3.ZERO
+			g.player.velocity=Vector3.ZERO
+			g.ui.axis=Vector2(0,-1)
+			for frame in 330:
+				await physics_frame
+				if g.player.position.z>35.3:break
+			check(g.tunnel_stage==1 and g.player.position.y< -2.3,"walk down ramp")
+			for frame in 90:await physics_frame
+			check(g.player.position.z<36.0 and g.active,"standing blocked by beam")
+			g.player.action("Crouch")
+			for frame in 500:
+				await physics_frame
+				if not g.active:break
+			g.ui.axis=Vector2.ZERO
+			check(not g.active and g.tunnel_stage==2 and g.player.position.z>42.0,"crouch and walk entire tunnel")
 		check(g.ui.page=="film","cinematic "+ending)
 		await create_timer(3.6).timeout
 		check(g.ui.page=="result" and not FileAccess.file_exists(FILE),"result "+ending)
