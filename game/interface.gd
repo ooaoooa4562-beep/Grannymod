@@ -285,6 +285,14 @@ func _draw():
 		text(p.prompt,x,y+54,23,IVORY,true)
 		text(game.word("Day")+"  "+str(game.progress.day),42,53)
 		if p.held:text(game.word(p.held.get_meta("id")),42,87,24,GOLD)
+		if game.front_exit!=null and p.position.distance_to(game.front_exit.base.origin)<3.5:
+			var rows=game.front_status()
+			var panel_x=size.x*.5-146
+			draw_rect(Rect2(panel_x,22,292,33+rows.size()*24),SHADOW)
+			text(game.word("Front escape"),panel_x+12,44,19,GOLD)
+			for i in rows.size():
+				var row=rows[i]
+				text(("✓  " if row[1] else "–  ")+row[0],panel_x+12,68+i*24,17,Color("a4d39a") if row[1] else IVORY)
 		center=Vector2(162,size.y-158)
 		if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or game.test_mode:
 			round_button("Pause",Vector2(size.x-72,60),34,"II")
