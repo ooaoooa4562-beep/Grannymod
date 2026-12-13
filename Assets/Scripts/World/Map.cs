@@ -21,7 +21,7 @@ namespace Nexus
             new Wing(0,-1,"Parlour|Dining|Kitchen",-14,-3,5,14),
             new Wing(0,1,"Study|Washroom|Larder|Conservatory",-14,-6,0,6,14),
             new Wing(1,-1,"Guest|Nursery|Bath|Gallery",-14,-6,1,7,14),
-            new Wing(1,1,"Master|Library|Archive",-14,-5,6,14),
+            new Wing(1,1,"Master|Library|Archive",-14,-5,4,14),
             new Wing(2,-1,"Boxes|Ruins|Loft",-14,-4,7,14),
             new Wing(2,1,"Dormitory|Ventilation|Cache",-14,-6,3,14)
         };

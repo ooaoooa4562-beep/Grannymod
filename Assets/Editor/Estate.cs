@@ -49,6 +49,7 @@ namespace Nexus.Editor
             eye.transform.localPosition=Vector3.up*1.59f;eye.nearClipPlane=.045f;
             eye.farClipPlane=75;eye.fieldOfView=71;eye.tag="MainCamera";
             eye.gameObject.AddComponent<AudioListener>();
+            Finish(eye,renderer);
             var moon=new GameObject("Moon").AddComponent<Light>();
             moon.type=LightType.Directional;moon.intensity=.62f;moon.color=new Color(.71f,.82f,1);
             moon.transform.rotation=Quaternion.Euler(40,-24,0);moon.shadows=LightShadows.Soft;
@@ -71,6 +72,8 @@ namespace Nexus.Editor
             if(paints.TryGetValue(key,out var cached))return cached;
             var m=new Material(Shader.Find("Universal Render Pipeline/Lit")) {name=key,color=color,enableInstancing=true};
             m.SetFloat("_Smoothness",.16f);
+            var texture=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/"+key+".png");
+            if(texture)m.mainTexture=texture;
             AssetDatabase.CreateAsset(m,"Assets/Materials/"+key+".mat");
             return paints[key]=m;
         }
@@ -80,31 +83,9 @@ namespace Nexus.Editor
             var o=GameObject.CreatePrimitive(shape);o.name=name;
             o.transform.SetParent(parent,false);o.transform.localPosition=p;o.transform.localScale=size;
             o.layer=layer;o.GetComponent<Renderer>().sharedMaterial=m;
-            if(layer==0)o.isStatic=true;
+            if(layer==0)GameObjectUtility.SetStaticEditorFlags(o,StaticEditorFlags.BatchingStatic|StaticEditorFlags.OccludeeStatic|StaticEditorFlags.OccluderStatic|StaticEditorFlags.ContributeGI);
+            if(layer==2)Object.DestroyImmediate(o.GetComponent<Collider>());
             return o;
-        }
-        static void Build()
-        {
-            var wood=Paint("Oak",new Color(.46f,.33f,.22f));
-            var iron=Paint("Iron",Color.gray);
-            Box("Boards",V(0,-.1f,0),V(10,.2f,20),wood);
-            foreach(int s in new[]{-1,1})
-            {
-                Box("Wall",V(s*5,1.6f,0),V(.2f,3.2f,20),iron);
-                Box("Wall",V(0,1.6f,s*10),V(10,3.2f,.2f),iron);
-                Box("Partition",V(s*2.95f,1.6f,0),V(4.1f,3.2f,.2f),iron);
-            }
-            foreach(int z in new[]{0,9})
-            {
-                var f=new GameObject(z==0?"Bedroom":"Front gate").AddComponent<Fixture>();
-                f.exit=z==9;f.transform.position=V(-.9f,0,z);
-                Box("Door",V(.9f,1.2f,0),V(1.8f,2.4f,.1f),wood,f.transform,8);
-            }
-            var key=Box("Brass key",V(2,.45f,-5),V(.3f,.08f,.12f),Paint("Brass",Color.yellow),null,9);
-            key.AddComponent<Pickup>();
-            game.start=V(0,.08f,-7);
-            game.keeper=RigBuilder.Build(V(0,.04f,5));
-            game.keeper.patrol=new[]{V(3,0,4),V(-3,0,7),V(-2,0,-4)};
         }
     }
 }

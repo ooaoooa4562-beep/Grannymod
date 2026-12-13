@@ -48,6 +48,7 @@ namespace Nexus
         public bool Has(Relic id)=> (installed & (1L << (int)id))!=0;
         public void Install(Relic id)=>installed|=1L << (int)id;
         public bool Accepts(Site site,Relic id)=>!Has(id) && Array.IndexOf(Needs[site],id)>=0;
+        public bool NeedsCode(Site s)=>(s==Site.Front || s==Site.Safe) && Needs[s].All(Has) && !Ready(s);
         public bool Ready(Site s) => Needs[s].All(Has) && (s!=Site.Front || codeEntered) && (s!=Site.Safe || safeEntered);
         public Site Missing(Site s)
         {
