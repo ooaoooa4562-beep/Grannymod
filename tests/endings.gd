@@ -71,6 +71,38 @@ func run():
 				if not g.active:break
 			g.ui.axis=Vector2.ZERO
 			check(not g.active and g.player.position.z<route.base.origin.z-.85,"crossed front threshold")
+		if ending=="Car":
+			check(g.active and g.car_stage==0 and g.car_ready(),"repair does not trigger victory")
+			check(route.wheels.size()==4,"all wheels attached to car")
+			var car_start=route.body.global_position
+			g.player.position=car_start+Vector3(1.4,.05,0)
+			g.use(route)
+			check(g.car_stage==1 and g.active,"enter driver seat")
+			g.player.action("Use")
+			check(g.car_stage==2 and g.car_lights[0].visible,"ignition and headlights")
+			g.house.toggle(g.car_shutter,false,true)
+			g.player.action("Use")
+			check(g.active and g.car_stage==2,"closed shutter prevents escape")
+			g.player.action("Leave car")
+			check(g.car_stage==0 and not g.car_lights[0].visible,"exit car stops engine")
+			g.progress.level=3
+			check(not g.car_ready(),"hard requires workshop")
+			g.progress.installed["WorkshopKey"]=true
+			check(g.car_ready(),"workshop unlocked")
+			g.progress.level=4
+			check(not g.car_ready(),"extreme requires safe")
+			g.progress.level=0
+			g.house.toggle(g.car_shutter,true,true)
+			g.use(route)
+			g.player.action("Use")
+			g.player.action("Use")
+			check(not g.active and g.ui.page=="film","drive sequence starts")
+			await create_timer(4.8).timeout
+			check(route.body.global_position.z<car_start.z-11.5,"vehicle moved through shutter")
+			check(g.ui.page=="result" and not FileAccess.file_exists(FILE),"result Car")
+			g.queue_free()
+			await process_frame
+			continue
 		check(g.ui.page=="film","cinematic "+ending)
 		await create_timer(3.6).timeout
 		check(g.ui.page=="result" and not FileAccess.file_exists(FILE),"result "+ending)
