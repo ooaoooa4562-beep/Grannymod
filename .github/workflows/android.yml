@@ -4,6 +4,11 @@ on:
     branches: [main, godot/grandpa-0.3.0]
   workflow_dispatch:
     inputs:
+      renderer:
+        description: Rendering profile
+        type: choice
+        options: [Compatibility, Mobile]
+        default: Compatibility
       release:
         description: Sign a release build using the permanent Android keystore
         type: boolean
@@ -52,13 +57,16 @@ jobs:
       - name: Configure automatic debug signing and import resources
         run: |
           godot --version
+          if [[ "${{ inputs.renderer }}" == Mobile ]]; then
+            sed -i 's/"gl_compatibility"/"mobile"/g' project.godot
+          fi
           bash Tools/android.sh
           godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           ! grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"
       - name: Test navigation and gameplay
         run: |
           set -euo pipefail
-          for suite in routes reach gameplay; do
+          for suite in routes reach gameplay keeper endings; do
             timeout 180 godot --headless --fixed-fps 60 --path . --script "tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
             if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/$suite.log"; then exit 1; fi
           done
@@ -83,7 +91,7 @@ jobs:
             dist/Grandpa-0.3.0.apk.sha256
           if-no-files-found: error
   publish:
-    needs: android
+    needs: [android, device]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,3 +113,40 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${args[@]}" \
             --title "Grandpa: No Escape 0.3.0 · Godot · $CHANNEL" \
             --notes "NEXUS PRODUCTION · Offline APK · ARM64 and ARMv7. A signing certificate change may require uninstalling the old build and losing local saves."
+
+  device:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Grandpa-0.3.0
+          path: dist
+      - name: Check emulator acceleration
+        id: kvm
+        run: |
+          if [[ -c /dev/kvm ]]; then
+            sudo chown "$(id -un)" /dev/kvm
+            echo "available=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "No KVM on this runner. Emulator test skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Start offline Android test
+        if: steps.kvm.outputs.available == 'yes'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash Tools/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.kvm.outputs.available == 'yes'
+        with:
+          name: Android-smoke
+          path: smoke

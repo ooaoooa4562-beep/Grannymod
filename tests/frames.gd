@@ -18,4 +18,6 @@ func run():
 	g.player.position=Vector3(0,.05,-7)
 	g.player.rotation.y=PI
 	await snap("hall")
+	g.queue_free()
+	await create_timer(.4).timeout
 	quit()

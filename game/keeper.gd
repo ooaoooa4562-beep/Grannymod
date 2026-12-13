@@ -61,7 +61,9 @@ func _ready():
 		blend.set_input_reset(idx,true)
 		graph.connect_node("motion",idx,a)
 		idx+=1
-	graph.connect_node("output",0,"motion")
+	graph.add_node("clock",AnimationNodeTimeScale.new())
+	graph.connect_node("clock",0,"motion")
+	graph.connect_node("output",0,"clock")
 	model.add_child(tree)
 	tree.anim_player=tree.get_path_to(clips)
 	tree.tree_root=graph
@@ -69,6 +71,7 @@ func _ready():
 	animate("Idle")
 
 func animate(a,duration=0.0):
+	if a not in ["Walk","Run"]:tree.set("parameters/clock/scale",1.0)
 	if a!=clip:
 		tree.set("parameters/motion/transition_request",a)
 		clip=a
@@ -244,6 +247,8 @@ func _physics_process(dt):
 		if actual.length()>.28:
 			motion="Run" if speed>2.6 else "Walk"
 			if abs(actual.y)>.25:motion="Up" if actual.y>0 else "Down"
+		if motion=="Walk":tree.set("parameters/clock/scale",clampf(actual.length()/1.65,.72,1.4))
+		elif motion=="Run":tree.set("parameters/clock/scale",clampf(actual.length()/3.8,.72,1.4))
 		animate(motion)
 	stride+=actual.length()*dt
 	if stride>.87:

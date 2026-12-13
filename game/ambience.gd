@@ -30,7 +30,7 @@ func setup(g):
 	add_child(moon)
 	moon.rotation_degrees=Vector3(-46,28,0)
 	moon.light_color=Color("acc6ff")
-	moon.light_energy=.63
+	moon.light_energy=.24
 	moon.directional_shadow_max_distance=26
 	for i in 5:
 		var lamp=OmniLight3D.new()
@@ -71,14 +71,20 @@ func apply():
 	Engine.max_fps=int(options.fps)
 	get_viewport().scaling_3d_scale=options.scale
 	get_viewport().use_occlusion_culling=true
-	moon.shadow_enabled=options.quality>=2
-	lamps[0].shadow_enabled=options.quality>=3
+	moon.shadow_enabled=options.shadows>=2
+	moon.directional_shadow_max_distance=12+7*options.shadows
+	lamps[0].shadow_enabled=options.shadows>=3
 	dust.visible=options.quality>0
 	var night=game.progress.level>=4
-	env.ambient_light_energy=.27 if night else .52
+	env.ambient_light_energy=.14 if night else .27
 	env.fog_density=.059 if night else .024
 	for m in game.house.materials.values():
-		m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if options.quality>=2 else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if options.textures>=2 else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if options.textures==1 else BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+
+func _exit_tree():
+	for player in channels+ songs.values():
+		player.stop()
+		player.stream=null
 
 func play(id,at,volume):
 	if not samples.has(id):samples[id]=load("res://Assets/Audio/"+id+".wav")
@@ -112,7 +118,11 @@ func _process(dt):
 		var light=lamps[i]
 		light.visible=i<=game.settings.quality+1 and eye.distance_to(lights[i])<10
 		light.position=lights[i]
-		light.light_energy=.28 if randf()<.036 else 1.55
+		light.light_energy=.12 if randf()<.036 else 1.18
+		if i==0 and game.ui.page in ["home","splash"]:
+			light.position=game.keeper.position+Vector3(-.68,1.98,-.97)
+			light.light_energy=1.35
+			light.visible=true
 	var chase=game.active and game.keeper.state=="Chase"
 	for id in songs:
 		var weight=.55 if (id=="chase")==chase else 0

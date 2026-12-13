@@ -6,6 +6,12 @@ const COLORS = {"Oak":"a57950","Rust":"855d43","Plaster":"bbb9aa","Paper":"aaa37
 var materials={}
 var primitives={}
 var batches={}
+var rooms=[]
+var lighting={}
+var light_points=[]
+var baking=false
+
+var vermin=[]
 var fixtures=[]
 var bodies={}
 var sockets=[]
@@ -22,6 +28,9 @@ var game
 var transforms=[]
 var nav_path="res://data/paths.res"
 
+func light_key(p):
+	return "%d,%d,%d"%[roundi(p.x*20),roundi(p.y*20),roundi(p.z*20)]
+
 static func vec(a):
 	return Vector3(a[0],a[1],a[2])
 
@@ -33,6 +42,7 @@ func material(key):
 	var mat=StandardMaterial3D.new()
 	mat.albedo_color=Color(COLORS[key])
 	mat.roughness=0.88
+	mat.vertex_color_use_as_albedo=true
 	if key in ["Oak","Rust","Plaster","Cloth","Glass","Paper"]:
 		mat.albedo_texture=load("res://Assets/Textures/"+key+".png")
 		mat.uv1_triplanar=true
@@ -104,8 +114,15 @@ func flush():
 		m.multimesh=MultiMesh.new()
 		m.multimesh.transform_format=MultiMesh.TRANSFORM_3D
 		m.multimesh.mesh=b[0]
+		m.multimesh.use_colors=true
 		m.multimesh.instance_count=b[2].size()
-		for i in b[2].size(): m.multimesh.set_instance_transform(i,b[2][i])
+		for i in b[2].size():
+			var t=b[2][i]
+			m.multimesh.set_instance_transform(i,t)
+			if baking: light_points.append(t.origin)
+			var energy=lighting.get(light_key(t.origin),0.0)
+			var ambient=.95 if t.origin.z>14 else .7
+			m.multimesh.set_instance_color(i,Color(ambient+energy*.48,ambient+energy*.32,ambient+energy*.19))
 		if b[1]:
 			m.visibility_range_end=14
 			m.visibility_range_end_margin=1
@@ -129,6 +146,9 @@ func make_device(d,t):
 
 func assemble(layout,bake=false):
 	data=layout
+	baking=bake
+	if not bake and FileAccess.file_exists("res://data/light.json"):
+		lighting=JSON.parse_string(FileAccess.get_file_as_string("res://data/light.json"))
 	add_child(solid)
 	add_child(region)
 	for a in data.stops: patrol.append(vec(a))
@@ -144,7 +164,17 @@ func assemble(layout,bake=false):
 			host=owners[p]
 		transforms.append(t)
 		if d.n.begins_with("Socket "): sockets.append(t)
+		if d.n=="Duct" and d.has("m"):
+			d.p[1]*=1.22
+			t=transforms[p]*local(d)
+			if d.s[1]>.5:d.s[1]*=1.22
 		if d.n=="Pendant": lamps.append(t.origin-Vector3.UP*0.25)
+		if p<0 and abs(t.origin.x)==8 and d.n!="Stairs":rooms.append([d.n,t])
+		if d.n=="Vermin":
+			host=Node3D.new()
+			add_child(host)
+			host.transform=t
+			vermin.append([host,t.origin])
 		if d.has("danger"): hazards.append({"kind":d.danger,"pos":t.origin,"cool":0.0})
 		if d.has("kind"):
 			var f=make_device(d,t)
@@ -182,9 +212,10 @@ func assemble(layout,bake=false):
 			if d.n=="Barricade": bodies[host].board=mesh
 			if d.l!=2 and d.n not in ["Static","Barricade"]:
 				collision(host,relative,vec(d.s))
-			if bodies[host].d.kind in ["Hide","Television"] or bodies[host].d.site=="Car":
+			if bodies.has(host) and (bodies[host].d.kind in ["Hide","Television"] or bodies[host].d.site=="Car"):
 				host.collision_layer=1
 		else: structure(d,t)
+	trim()
 	flush()
 	if not bake: region.navigation_mesh=load(nav_path)
 
@@ -219,6 +250,76 @@ func place_trap(pos):
 	collision(f.body,Transform3D.IDENTITY,Vector3(.64,.1,.64))
 	hazards.append({"kind":"Snare","pos":pos,"cool":0.0,"trap":f})
 
+func ornament(t,pos,size,mat,shape="Cube"):
+	structure({"n":"Trim","shape":shape,"m":mat,"s":[size.x,size.y,size.z],"l":2},t.translated_local(pos))
+
+func trim():
+	# Variations in each wing are decorative and never shift a physical socket.
+	for room in rooms:
+		var t=room[1]
+		var key=room[0]
+		if key in ["Workshop","Garage","Shed"]:
+			for j in 6:
+				ornament(t,Vector3(-.98-.23*j,1.86,-3.58),Vector3(.044,.58+.05*(j%3),.058),"Rust")
+				ornament(t,Vector3(-.98-.23*j,2.14,-3.58),Vector3(.18,.12,.075),"Soot")
+		if key=="Switchgear":
+			for i in 4:
+				ornament(t,Vector3(1.8,.83+i*.34,-3.68),Vector3(1.38,.3,.4),"Soot")
+				for j in 4:ornament(t,Vector3(1.29+j*.3,.83+i*.34,-3.45),Vector3(.11,.14,.07),"Rust")
+		if key in ["Larder","Kitchen","Conservatory","Greenhouse"]:
+			for j in 5:
+				ornament(t,Vector3(.99+.24*j,1.97,-3.66),Vector3(.19,.25+.05*(j%3),.19),"Glass","Cylinder")
+			ornament(t,Vector3(1.5,1.78,-3.68),Vector3(1.46,.085,.56),"Oak")
+		if key=="Nursery":
+			for j in 7:
+				ornament(t,Vector3(-1.7+sin(j*1.4)*.51,2+.15*(j%5),1.4+cos(j*1.4)*.51),Vector3(.18,.18,.18),["Brass","Glass","Cloth"][j%3],"Sphere")
+				ornament(t,Vector3(-1.7+sin(j*1.4)*.51,2.7+.075*(j%5),1.4+cos(j*1.4)*.51),Vector3(.015,1.4-.15*(j%5),.015),"Soot")
+		if key=="Ruins" or key=="Boxes":
+			for j in 10:
+				var board=t.translated_local(Vector3(1.4+j*.11,.06+j*.02,-.05)).rotated_local(Vector3.UP,j*.38)
+				ornament(board,Vector3.ZERO,Vector3(.16,.09,1.84),"Oak")
+		if key in ["Dungeon","Crypt"]:
+			for j in 9:ornament(t,Vector3(1.8,2.88,-3+j*.66),Vector3(.22,.64,.22),"Plaster","Cylinder")
+	for room in rooms:
+		var t=room[1]
+		var key=room[0]
+		var accent=["Rust","Soot","Oak","Cloth"][abs(hash(key))%4]
+		var ceiling=2.72 if key in ["Larder","Drain","Boxes"] else 3.26
+		for s in [-1,1]:
+			ornament(t,Vector3(s*.99,1.23,3.89),Vector3(.115,2.52,.19),"Rust")
+			ornament(t,Vector3(s*1.7,.14,3.87),Vector3(1.35,.28,.11),accent)
+			ornament(t,Vector3(s*1.7,2.62,3.87),Vector3(1.35,.11,.13),accent)
+			ornament(t,Vector3(s*1.46,ceiling,0),Vector3(.18,.19,7.88),"Oak")
+		ornament(t,Vector3(0,2.59,3.92),Vector3(2.21,.16,.32),"Rust")
+		if key in ["Guest","Master","Parlour","Dormitory","Nursery","Dining","Library","Study","Gallery"]:
+			ornament(t,Vector3(0,.012,.75),Vector3(3.78,.016,3.2),"Cloth")
+			for s in [-1,1]:
+				ornament(t,Vector3(1.7*s,.023,.75),Vector3(.035,.005,3.0),"Brass")
+				ornament(t,Vector3(0,.023,.75+s*1.44),Vector3(3.45,.005,.04),"Brass")
+		if key in ["Dungeon","Workshop","Switchgear","Boiler","Drain","Vault","Garage","Crypt"]:
+			for j in 3:
+				ornament(t,Vector3(-1.94+j*.29,ceiling-.22,0),Vector3(.15,.15,7.89),"Rust")
+		if key in ["Gallery","Study","Parlour","Master","Guest","Archive"]:
+			ornament(t,Vector3(1.77,1.66,3.8),Vector3(1.05,1.36,.08),"Brass")
+			ornament(t,Vector3(1.77,1.66,3.74),Vector3(.95,1.26,.055),"Cloth")
+			ornament(t,Vector3(1.77,1.84,3.69),Vector3(.43,.54,.056),"Soot","Sphere")
+			ornament(t,Vector3(1.77,1.32,3.69),Vector3(.8,.51,.056),"Soot","Sphere")
+	for level in [-1,0,1,2]:
+		for z in [-11.8,-6,6,11.8]:
+			var t=Transform3D(Basis.IDENTITY,Vector3(0,level*3.6,z))
+			ornament(t,Vector3(0,3.26,0),Vector3(7.98,.22,.24),"Oak")
+			for side in [-1,1]:
+				ornament(t,Vector3(3.8*side,2.93,0),Vector3(.22,.65,.24),"Rust")
+		for side in [-1,1]:
+			ornament(Transform3D.IDENTITY,Vector3(3.89*side,level*3.6+2.67,0),Vector3(.15,.18,27.8),"Oak")
+	for z in [-10,9]:
+		var t=Transform3D(Basis.IDENTITY,Vector3(0,0,z))
+		ornament(t,Vector3(0,.011,0),Vector3(2.54,.015,5.82),"Cloth")
+		for s in [-1,1]:
+			ornament(t,Vector3(s*1.1,.023,0),Vector3(.035,.006,5.65),"Brass")
+
 func _process(delta):
+	for pair in vermin:
+		pair[0].position=pair[1]+Vector3.RIGHT*sin(Time.get_ticks_msec()*.002)*.38
 	for f in curtains:
 		f.body.rotation.z=.025*sin(Time.get_ticks_msec()*.001+f.base.origin.x)

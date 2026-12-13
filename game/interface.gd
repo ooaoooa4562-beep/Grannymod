@@ -38,10 +38,10 @@ func _process(dt):
 	if page in ["home","splash","difficulty","help","extras","credits"] or page=="settings" and previous=="home":
 		var eye=game.player.eye
 		var at=game.keeper.position
-		eye.global_position=at+Vector3(.7,1.37+.039*sin(clock),-2.4)
-		eye.look_at(at+Vector3(.8,1.17,0))
+		eye.global_position=at+Vector3(.55,1.52+.022*sin(clock),-1.35)
+		eye.look_at(at+Vector3(.54,1.31,0))
 		if clock>menu_act:
-			var next="Look" if menu_act==0 else "Idle" if game.keeper.clip!="Idle" else "Search"
+			var next="Idle" if menu_act==0 else "Idle" if game.keeper.clip!="Idle" else "Search"
 			game.keeper.animate(next)
 			menu_act=clock+(5 if next=="Idle" else 2.35)
 	queue_redraw()
@@ -84,7 +84,9 @@ func _input(e):
 			var keys={KEY_E:"Use",KEY_Q:"Throw",KEY_F:"Place",KEY_C:"Crouch"}
 			if keys.has(e.keycode):game.player.action(keys[e.keycode])
 	if e is InputEventMouseMotion and game.active:look+=e.relative*.65
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and not game.active:press(e.position,-1)
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+		if game.active:game.player.action("Use")
+		else:press(e.position,-1)
 	if e is InputEventScreenTouch:
 		if e.pressed:press(e.position,e.index)
 		else:
@@ -153,7 +155,12 @@ func click(key):
 				opts.difficulty=game.progress.MODES.find(key)
 				game.progress.level=opts.difficulty
 			match key:
-				"Quality":opts.quality=(int(opts.quality)+1)%4
+				"Quality":
+					opts.quality=(int(opts.quality)+1)%4
+					opts.shadows=opts.quality
+					opts.textures=mini(2,opts.quality)
+				"Shadows":opts.shadows=(int(opts.shadows)+1)%4
+				"Textures":opts.textures=(int(opts.textures)+1)%3
 				"FPS":opts.fps=60 if opts.fps==30 else 90 if opts.fps==60 else 120 if opts.fps==90 else 30
 				"Language":opts.ru=not opts.ru
 				"Vibration":opts.vibrate=not opts.vibrate
@@ -213,8 +220,8 @@ func _draw():
 		text(game.word("Day")+"  "+str(game.progress.day),42,53)
 		if p.held:text(game.word(p.held.get_meta("id")),42,87,24,GOLD)
 		center=Vector2(162,size.y-158)
-		round_button("Pause",Vector2(size.x-72,60),34,"II")
 		if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or game.test_mode:
+			round_button("Pause",Vector2(size.x-72,60),34,"II")
 			var r=48*opt.size
 			if p.hidden==null:
 				draw_circle(center,107,Color(IVORY,.12))
@@ -235,7 +242,8 @@ func _draw():
 			text(caption,x,y,48,IVORY,true)
 			if page=="result":button("Again",x-132,y+128,264,63,game.word("Back"))
 	elif page=="home":
-		draw_rect(full,Color(0,0,0,.18))
+		draw_rect(full,Color(0,0,0,.16))
+		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x*.62,0),Vector2(size.x*.62,size.y),Vector2(0,size.y)]),PackedColorArray([Color(0,0,0,.78),Color.TRANSPARENT,Color.TRANSPARENT,Color(0,0,0,.78)]))
 		var left=size.x*.073
 		text("GRANDPA",left,112,77)
 		text("N O    E S C A P E",left+7,161,29,GOLD)
@@ -255,7 +263,7 @@ func _draw():
 			"difficulty":
 				for i in 6:button(game.progress.MODES[i],x-180,y-252+i*84,360,65,"",i==opt.difficulty)
 			"settings":
-				var fields={"Quality":game.word(LEVELS[int(opt.quality)]),"FPS":opt.fps,"Render":opt.scale,"Sensitivity":opt.sensitivity,"Buttons":opt.size,"Music":opt.music,"Effects":opt.effects,"Language":"Русский" if opt.ru else "English","Vibration":game.word("On" if opt.vibrate else "Off"),"Gentle scares":game.word("On" if opt.gentle else "Off")}
+				var fields={"Quality":game.word(LEVELS[int(opt.quality)]),"FPS":opt.fps,"Shadows":game.word(LEVELS[int(opt.shadows)]),"Textures":game.word(LEVELS[int(opt.textures)]),"Render":opt.scale,"Sensitivity":opt.sensitivity,"Buttons":opt.size,"Music":opt.music,"Effects":opt.effects,"Language":"Русский" if opt.ru else "English","Vibration":game.word("On" if opt.vibrate else "Off"),"Gentle scares":game.word("On" if opt.gentle else "Off")}
 				var i=0
 				for key in fields:
 					button(key,x-493+500*(i%2),y-209+floori(i*.5)*84,478,67,game.word(key)+"    /    "+str(fields[key]))

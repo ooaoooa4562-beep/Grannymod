@@ -14,7 +14,7 @@ grep -F "package: name='com.nexus.grandpanoescape' versionCode='3' versionName='
 grep -Fx "application-label:'Grandpa: No Escape'" "$tmp/badging"
 if grep -q android.permission.INTERNET "$tmp/badging"; then exit 1; fi
 unzip -Z1 "$apk" > "$tmp/manifest"
-for path in lib/{arm64-v8a,armeabi-v7a}/libgodot_android.so assets/{project.binary,data/ashwick.json,data/paths.res,game/game.gdc}; do
+for path in lib/{arm64-v8a,armeabi-v7a}/libgodot_android.so assets/{project.binary,data/ashwick.json,data/light.json,data/paths.res,game/game.gdc}; do
   grep -Fx "$path" "$tmp/manifest"
 done
 grep -E '^assets/.godot/imported/Keeper.glb-.*scn$' "$tmp/manifest"

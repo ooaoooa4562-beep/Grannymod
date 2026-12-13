@@ -8,13 +8,14 @@ var audio=preload("res://game/ambience.gd").new()
 var ui=preload("res://game/interface.gd").new()
 var ru=JSON.parse_string(FileAccess.get_file_as_string("res://data/ru.json"))
 var active=false
-var settings={"ru":OS.get_locale_language()=="ru","sensitivity":1.0,"size":1.0,"quality":1,"fps":60,"scale":.85,"music":.64,"effects":.82,"vibrate":true,"gentle":false,"difficulty":2}
+var settings={"ru":OS.get_locale_language()=="ru","sensitivity":1.0,"size":1.0,"quality":1,"shadows":1,"textures":1,"fps":60,"scale":.85,"music":.64,"effects":.82,"vibrate":true,"gentle":false,"difficulty":2}
 var loot=[]
 var autosave=0.0
 var save_path="user://ashwick3.json"
 var test_mode=false
 
 func _ready():
+	get_tree().quit_on_go_back=false
 	if FileAccess.file_exists("user://controls.json"):
 		var options=JSON.parse_string(FileAccess.get_file_as_string("user://controls.json"))
 		if options is Dictionary:settings.merge(options,true)
@@ -251,6 +252,10 @@ func _physics_process(dt):
 		autosave=0
 
 func _notification(what):
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		if active:ui.pause()
+		elif get_tree().paused:ui.resume()
+		elif ui.page=="home":get_tree().quit()
 	if what==NOTIFICATION_APPLICATION_PAUSED and active:
 		save()
 		ui.pause()

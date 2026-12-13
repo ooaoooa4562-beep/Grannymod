@@ -4,6 +4,10 @@ set -euo pipefail
 config="${XDG_CONFIG_HOME:-$HOME/.config}/godot"
 mkdir -p "$config" dist
 touch dist/.gdignore
+if [[ -s "$config/editor_settings-4.7.tres" ]] && ! grep -q "ashwick-debug.keystore" "$config/editor_settings-4.7.tres"; then
+  echo "Use a dedicated XDG_CONFIG_HOME for the test configuration" >&2
+  exit 1
+fi
 key="$config/ashwick-debug.keystore"
 if [[ ! -s "$key" ]]; then
   keytool -genkeypair -keystore "$key" -storepass android -keypass android \
