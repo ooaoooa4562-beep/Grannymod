@@ -30,6 +30,12 @@ func rules():
 	bad[safe]=bad[7]
 	bad[7]="SafeKey"
 	check(not p.reachable(bad),"self-lock")
+	var duplicate=p.deck.duplicate()
+	var first=duplicate.find("MainKey")
+	duplicate[first]="SafeKey"
+	check(not p.reachable(duplicate),"duplicate item layout rejected")
+	check(not p.reachable([]),"empty layout rejected")
+	check(not p.restore({"seed":1,"level":2,"day":1,"installed":[],"codes":{}}),"invalid save rejected")
 	for rank in 6:
 		p.level=rank
 		p.installed.clear()
@@ -124,6 +130,21 @@ func run():
 	var journal=JSON.parse_string(FileAccess.get_file_as_string(game.save_path))
 	var copy=load("res://game/progress.gd").new()
 	check(copy.restore(journal) and copy.deck==game.progress.deck and copy.installed==game.progress.installed,"save")
+	check(p.aim.enabled,"interaction ray enabled")
+	var held_item=game.loot.filter(func(o):return is_instance_valid(o) and not o.is_queued_for_deletion() and not o.has_meta("sealed") and o.get_meta("id") not in ["Cells","Torch"])[0]
+	p.acquire(held_item)
+	var held_id=held_item.get_meta("id")
+	game.save()
+	var held_record=JSON.parse_string(FileAccess.get_file_as_string(game.save_path))
+	check(held_record.loot.has(held_id),"held item retained in save")
+	var home=held_item.get_meta("home").origin
+	check(h.vec(held_record.loot[held_id]).is_equal_approx(home),"held item saved at recoverable home")
+	p.release(false)
+	held_item.global_transform=held_item.get_meta("home")
+	held_item.linear_velocity=Vector3.ZERO
+	held_item.sleeping=false
+	game.begin()
+	check(game.loot.size()<=42,"duplicate start ignored")
 	touch(0,game.ui.center+Vector2(0,-90),true)
 	touch(1,Vector2(812,288),true)
 	var drag=InputEventScreenDrag.new()
