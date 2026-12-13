@@ -135,6 +135,42 @@ func run():
 				if not g.active:break
 			g.ui.axis=Vector2.ZERO
 			check(not g.active and g.tunnel_stage==2 and g.player.position.z>42.0,"crouch and walk entire tunnel")
+		if ending=="Gate":
+			check(g.active and not g.gate_powered() and not route.open,"repair alone does not power or open gate")
+			check(not route.gate_lock.visible,"gate key removes lock")
+			g.use(route)
+			check(not route.open and g.active,"unpowered gate blocked")
+			g.use(g.gate_dynamo)
+			check(g.gate_powered() and g.gate_signal.light_color==Color("88d89b"),"generator started and green indicator")
+			g.progress.level=3
+			g.use(route)
+			check(not route.open,"hard requires well")
+			g.progress.installed["Crank"]=true
+			g.progress.installed["Rope"]=true
+			g.progress.level=4
+			g.use(route)
+			check(not route.open,"extreme requires safe")
+			g.progress.level=0
+			g.use(route)
+			check(g.gate_is_open() and g.active,"gate opens without victory")
+			var gate_saved=JSON.parse_string(FileAccess.get_file_as_string(FILE))
+			var gate_restored=load("res://game/progress.gd").new()
+			check(gate_restored.restore(gate_saved) and gate_restored.unlocked.has("DynamoStarted") and gate_restored.unlocked.has("GateOpened"),"generator and gate saved")
+			g.finish("Gate")
+			check(g.active,"cannot win from inside yard")
+			await create_timer(.7).timeout
+			g.player.position=route.base.origin+Vector3(0,.05,-1.5)
+			g.player.rotation=Vector3(0,PI,0)
+			g.player.eye.rotation=Vector3.ZERO
+			g.player.velocity=Vector3.ZERO
+			g.ui.axis=Vector2(0,-1)
+			g.ui.running=true
+			for frame in 240:
+				await physics_frame
+				if not g.active:break
+			g.ui.axis=Vector2.ZERO
+			g.ui.running=false
+			check(not g.active and g.gate_stage==2 and g.player.position.z>39.0,"physical escape along road")
 		check(g.ui.page=="film","cinematic "+ending)
 		await create_timer(3.6).timeout
 		check(g.ui.page=="result" and not FileAccess.file_exists(FILE),"result "+ending)
