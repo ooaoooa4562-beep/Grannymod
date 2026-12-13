@@ -63,6 +63,6 @@ godot --headless --path . --export-debug Android dist/Grandpa-0.3.0.apk
 bash Tools/verify.sh
 ```
 
-Проверяются сертификат, целостность ZIP, пакет, версия, ресурсы Godot, обе ABI и отсутствие разрешения INTERNET. На runner с KVM выполняется проверка запуска через Android Emulator. Если системный образ не поддерживает ARM, установка пропускается с явной отметкой. Публикуются Actions Artifact и prerelease с APK и SHA-256.
+Проверяются сертификат, целостность ZIP, пакет, версия, альбомная ориентация, ресурсы Godot, обе ABI и отсутствие разрешения INTERNET. Для проверки манифеста используется aapt2, который поддерживает поля Vulkan профиля Mobile. На runner с KVM выполняется проверка запуска через Android Emulator с ANGLE. После отключения Wi-Fi и мобильной связи тест устанавливает APK, запускает приложение, нажимает Play и проверяет начало сессии и журнал ошибок шейдеров. В артефакте Android-smoke сохраняются журнал и снимки меню и стартовой комнаты. Если системный образ не поддерживает ARM, установка пропускается с явной отметкой. Публикуются Actions Artifact и prerelease с APK и SHA-256.
 
 Для постоянной подписи настройте GitHub Actions Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME` и `ANDROID_KEYALIAS_PASS`. Вручную запустите Godot Android с флажком release. `Tools/release.sh` экспортирует релизный APK и подписывает его с проверкой отпечатка сертификата. Приватный ключ храните отдельно с резервной копией. При обновлениях увеличивайте version/code и синхронизируйте проверку в Tools/verify.sh.
