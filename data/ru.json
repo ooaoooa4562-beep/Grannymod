@@ -162,5 +162,10 @@
   "Follow the tunnel": "Спускайтесь в тоннель",
   "Crouch under the beam": "Присядьте под балкой",
   "Keep going": "Продолжайте идти",
-  "Tunnel escape": "Побег через тоннель"
+  "Tunnel escape": "Побег через тоннель",
+  "Generator running": "Генератор работает",
+  "Gate opened": "Ворота открыты",
+  "Start generator": "Запустите генератор",
+  "Run along the road": "Бегите по дороге",
+  "Gate escape": "Побег через ворота"
 }
