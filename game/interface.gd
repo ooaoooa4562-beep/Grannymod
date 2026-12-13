@@ -27,6 +27,7 @@ const INTRO_DURATION=10.0
 var intro_clock=0.0
 var intro_cues=0
 var intro_sound: AudioStreamPlayer
+var intro_video: VideoStreamPlayer
 
 func setup(g):
 	game=g
@@ -41,6 +42,21 @@ func setup(g):
 		get_tree().root.set_meta("nexus_intro_seen",true)
 		intro_sound=AudioStreamPlayer.new()
 		add_child(intro_sound)
+		# Prefer the approved cinematic; keep the procedural intro as fallback.
+		var video_path="res://Assets/Video/grandpa_intro.ogv"
+		if DisplayServer.get_name()!="headless" and ResourceLoader.exists(video_path):
+			var stream=load(video_path) as VideoStream
+			if stream!=null:
+				intro_video=VideoStreamPlayer.new()
+				intro_video.stream=stream
+				intro_video.expand=true
+				intro_video.mouse_filter=Control.MOUSE_FILTER_IGNORE
+				intro_video.volume_db=linear_to_db(maxf(.0001,game.settings.music))
+				add_child(intro_video)
+				intro_video.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				intro_video.finished.connect(finish_intro)
+				page="intro_video"
+				intro_video.play()
 
 func intro_hit(asset:String):
 	if intro_sound==null or DisplayServer.get_name()=="headless":return
@@ -49,6 +65,12 @@ func intro_hit(asset:String):
 	intro_sound.play()
 
 func finish_intro():
+	if page not in ["splash","intro_video"]:return
+	if intro_video!=null:
+		intro_video.stop()
+		intro_video.hide()
+		intro_video.queue_free()
+		intro_video=null
 	if intro_sound!=null:intro_sound.stop()
 	page="home"
 	reset_input()
@@ -56,6 +78,10 @@ func finish_intro():
 func _process(dt):
 	if not game:return
 	clock+=dt
+	if page=="intro_video":
+		intro_clock+=dt
+		# Fail-safe for broken video streams; normal transition uses finished.
+		if intro_clock>13.0:finish_intro()
 	if page=="splash":
 		intro_clock=minf(INTRO_DURATION,intro_clock+dt)
 		if intro_clock>=3.15 and intro_cues==0:
@@ -109,7 +135,7 @@ func keypad(f):
 
 func _input(e):
 	if not game:return
-	if page=="splash":
+	if page in ["splash","intro_video"]:
 		if intro_clock>=2.0:
 			if e is InputEventKey and e.pressed and not e.echo:finish_intro()
 			elif e is InputEventScreenTouch and e.pressed:finish_intro()
@@ -273,6 +299,8 @@ func _draw():
 					round_button("Throw",Vector2(size.x-98-2.55*r,size.y-98-2.55*r),r,game.word("Throw"))
 					round_button("Place",Vector2(size.x-98-5*r,size.y-98),r,game.word("Place"))
 			round_button("Use",Vector2(size.x-98,size.y-98),r*1.17,game.word("Leave" if p.hidden!=null else "Use"))
+	elif page=="intro_video":
+		draw_rect(full,Color.BLACK)
 	elif page=="splash":
 		draw_intro(full)
 	elif page in ["film","result"]:
