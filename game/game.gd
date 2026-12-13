@@ -111,6 +111,7 @@ func save():
 	if DirAccess.rename_absolute(save_path+".new",save_path)!=OK:hint(word("Save failed"))
 
 func begin(resume=false):
+	if OS.has_feature("android"):print("Ashwick session started")
 	var record={}
 	if resume:
 		record=JSON.parse_string(FileAccess.get_file_as_string(save_path))
