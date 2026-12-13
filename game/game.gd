@@ -14,6 +14,9 @@ var autosave=0.0
 var save_path="user://ashwick3.json"
 var test_mode=false
 var front_exit=null
+var tunnel_exit=null
+var tunnel_hatch=null
+var tunnel_stage=0
 var car_exit=null
 var car_cabin=null
 var car_shutter=null
@@ -33,6 +36,8 @@ func _ready():
 	house.assemble(progress.world)
 	for fixture in house.fixtures:
 		if fixture.d.site=="Front":front_exit=fixture
+		if fixture.d.site=="Tunnel":tunnel_exit=fixture
+		if fixture.d.site=="Hatch" and fixture.d.kind=="Door":tunnel_hatch=fixture
 		if fixture.d.site=="Car":car_exit=fixture
 		if fixture.d.n=="Cabin":car_cabin=fixture
 		if fixture.d.site=="Shutter":car_shutter=fixture
@@ -231,6 +236,7 @@ func begin(resume=false):
 			refresh_front()
 			if front_is_open():house.toggle(f,true,true)
 		elif f.has("board"):f.board.visible=not progress.installed.has("Hammer")
+		if f.d.site=="Tunnel" and tunnel_is_open():house.toggle(f,true,true)
 		if f.d.site!="Free" and not progress.EXITS.has(f.d.site) and progress.ready(f.d.site):house.toggle(f,true,true)
 	player.light.visible=progress.installed.has("Cells") and progress.installed.has("Torch")
 	audio.apply()
@@ -238,6 +244,7 @@ func begin(resume=false):
 
 func wake():
 	active=false
+	tunnel_stage=0
 	if car_stage!=0:leave_car()
 	keeper.begin()
 	player.respawn()
@@ -267,7 +274,38 @@ func front_status() -> Array:
 	if progress.level>=4:checks.append([word("Safe"),progress.ready("Safe")])
 	return checks
 
+func tunnel_is_open() -> bool:
+	return progress.unlocked.has("TunnelOpened") and progress.ready("Tunnel") and progress.blocking("Tunnel")==""
+
+func tunnel_status() -> Array:
+	var checks=[]
+	for item in ["Wrench","Lever","Rotor"]:checks.append([word(item),progress.installed.has(item)])
+	if progress.level>=3:checks.append([word("Library"),progress.ready("Library")])
+	if progress.level>=4:checks.append([word("Safe"),progress.ready("Safe")])
+	checks.append([word("Tunnel opened"),tunnel_is_open()])
+	return checks
+
+func tunnel_update():
+	if tunnel_exit==null or not tunnel_is_open() or not tunnel_exit.open:
+		tunnel_stage=0
+		return
+	var pos=player.position
+	if absf(pos.x-8.0)>1.0 or pos.z<26.0 or pos.z>43.5:
+		tunnel_stage=0
+		return
+	if tunnel_stage==0 and pos.z>26.35 and pos.z<28.0 and pos.y>-.9 and pos.y<.4:
+		tunnel_stage=1
+		hint(word("Follow the tunnel"))
+	if tunnel_stage==1 and pos.z>35.0 and pos.z<35.65 and pos.y< -2.3 and not player.crouch:
+		if ui.until<Time.get_ticks_msec():hint(word("Crouch under the beam"))
+	if tunnel_stage==1 and pos.z>36.55 and pos.z<38.0 and pos.y< -2.3 and player.crouch:
+		tunnel_stage=2
+		hint(word("Keep going"))
+	if tunnel_stage==2 and pos.z>42.0 and pos.y< -2.3:
+		finish("Tunnel")
+
 func label(f):
+	if f.d.site=="Tunnel" and tunnel_is_open():return word("Follow the tunnel")
 	if f.d.site=="Front" and front_is_open():return word("Walk outside")
 	if f.d.site=="Car" and car_ready():return word("Enter car")
 	if f.d.n=="Cabin" and car_ready():return word("Enter car")
@@ -324,6 +362,9 @@ func use(f):
 						hint(word("Lock removed"))
 					"Note":
 						hint(word("Code saved")+" "+progress.code("Front"))
+			elif site=="Tunnel" or site=="Hatch":
+				sound("click",at,7)
+				hint(word("Part installed")+" "+word(id))
 			elif site=="Car":
 				sound("click",at,5)
 				hint(word("Part installed")+" "+word(id))
@@ -357,6 +398,14 @@ func use(f):
 		if site=="Car":
 			enter_car()
 			return
+		if site=="Tunnel":
+			if not tunnel_is_open():
+				progress.unlocked["TunnelOpened"]=true
+				house.toggle(f,true)
+				sound("door",at,13,5)
+				save()
+			hint(word("Follow the tunnel"))
+			return
 		house.toggle(f,true)
 		finish(site)
 		return
@@ -365,6 +414,7 @@ func use(f):
 		return
 	if f.open and f.d.kind=="Door" and min(at.distance_to(player.position),at.distance_to(keeper.position))<.89:return
 	house.toggle(f,not f.open)
+	if site=="Hatch" and progress.ready("Hatch") and f.open and tunnel_hatch!=null and not tunnel_hatch.open:house.toggle(tunnel_hatch,true)
 	sound("door" if f.d.kind=="Door" else "click",at,10 if f.d.kind=="Door" else 4)
 
 func hazards(dt):
@@ -393,6 +443,8 @@ func hazards(dt):
 				sound("rustle",h.pos,17,6)
 
 func _physics_process(dt):
+	if not active:return
+	tunnel_update()
 	if not active:return
 	if front_exit!=null and front_is_open() and front_exit.open:
 		var local_pos=front_exit.base.affine_inverse()*player.position
@@ -430,6 +482,7 @@ func _notification(what):
 func finish(route):
 	if not active:return
 	if route=="Car" and (car_stage!=2 or not car_ready() or not shutter_clear()):return
+	if route=="Tunnel" and (tunnel_stage!=2 or not tunnel_is_open() or player.position.z<=42.0):return
 	if route=="" and car_stage!=0:leave_car()
 	active=false
 	ui.page="film"
@@ -483,8 +536,8 @@ func finish(route):
 				eye.global_position=start+travel+Vector3.UP*.012*sin(t*65)
 				eye.global_rotation=Vector3.ZERO
 			"Tunnel":
-				eye.global_position=start+Vector3(0,1.4,5)*t
-				eye.global_rotation=Vector3(.83*t,PI,.06*sin(23*t))
+				eye.global_position=start+Vector3(0,.025*sin(t*24),.85*t)
+				eye.global_rotation=Vector3(0,PI,0)
 		ui.fade=smoothstep(.62,1,t)
 	if lost and progress.advance():
 		save()
