@@ -1,0 +1,13 @@
+.godot/
+dist/
+android/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.idsig
+__pycache__/
+export_credentials.cfg
+override.cfg
+Tools/Check/

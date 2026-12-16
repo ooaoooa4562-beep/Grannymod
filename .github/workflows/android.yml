@@ -1,90 +1,152 @@
-name: Android APK
+name: Godot Android
 on:
   push:
-    branches: [main]
+    branches: [main, godot/grandpa-0.3.0]
   workflow_dispatch:
+    inputs:
+      renderer:
+        description: Rendering profile
+        type: choice
+        options: [Compatibility, Mobile]
+        default: Compatibility
+      release:
+        description: Sign a release build using the permanent Android keystore
+        type: boolean
+        default: false
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: godot-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.7.2
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare Android SDK
-        run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Compile Android wrapper and sign APK
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install SDK, Godot and matching Android export templates
         shell: bash
         run: |
           set -euo pipefail
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          BT="$SDK/build-tools/35.0.0"
-          JAR="$SDK/platforms/android-35/android.jar"
-          mkdir -p build/{assets,classes,dex} dist
-          cp index.html build/assets/index.html
-          cat > build/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.nexus.grandpanoescape" android:versionCode="1" android:versionName="0.1">
-            <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34"/>
-            <application android:label="Grandpa: No Escape" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false" android:hardwareAccelerated="true">
-              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden">
-                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-              </activity>
-            </application>
-          </manifest>
-          EOF
-          cat > build/MainActivity.java <<'EOF'
-          package com.nexus.grandpanoescape;
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.view.View;
-          import android.view.WindowManager;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          public class MainActivity extends Activity {
-            private WebView game;
-            @Override public void onCreate(Bundle b) {
-              super.onCreate(b);
-              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-              immersive();
-              game = new WebView(this);
-              game.setBackgroundColor(0xff111111);
-              game.getSettings().setJavaScriptEnabled(true);
-              game.getSettings().setDomStorageEnabled(true);
-              game.getSettings().setAllowFileAccess(true);
-              game.getSettings().setAllowContentAccess(false);
-              game.setOverScrollMode(View.OVER_SCROLL_NEVER);
-              game.setWebViewClient(new WebViewClient());
-              setContentView(game);
-              game.loadUrl("file:///android_asset/index.html");
-            }
-            private void immersive() {
-              getWindow().getDecorView().setSystemUiVisibility(5894);
-            }
-            @Override public void onWindowFocusChanged(boolean focus) {
-              super.onWindowFocusChanged(focus);
-              if(focus) immersive();
-            }
-            @Override protected void onPause(){ super.onPause(); if(game!=null)game.onPause(); }
-            @Override protected void onResume(){ super.onResume(); if(game!=null)game.onResume(); }
-            @Override protected void onDestroy(){ if(game!=null)game.destroy(); super.onDestroy(); }
-          }
-          EOF
-          "$BT/aapt2" link -I "$JAR" --manifest build/AndroidManifest.xml -A build/assets -o build/unsigned.apk
-          javac --release 8 -classpath "$JAR" -d build/classes build/MainActivity.java
-          "$BT/d8" --min-api 23 --lib "$JAR" --output build/dex build/classes/com/nexus/grandpanoescape/MainActivity.class
-          (cd build/dex && zip -q ../unsigned.apk classes.dex)
-          "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-          keytool -genkeypair -keystore build/debug.jks -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=NEXUS,C=US"
-          "$BT/apksigner" sign --ks build/debug.jks --ks-pass pass:android --key-pass pass:android --out dist/Grandpa-0.1.apk build/aligned.apk
-          "$BT/apksigner" verify --verbose dist/Grandpa-0.1.apk
+          sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-36"
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable"
+          editor="Godot_v$GODOT_VERSION-stable_linux.x86_64.zip"
+          templates="Godot_v$GODOT_VERSION-stable_export_templates.tpz"
+          for file in "$editor" "$templates" SHA512-SUMS.txt; do
+            curl --retry 4 -fsSL "$base/$file" -o "$file"
+          done
+          grep -F -e "$editor" -e "$templates" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$editor"
+          install -Dm755 "${editor%.zip}" "$HOME/bin/godot"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          unzip -jq "$templates" 'templates/android*' -d "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+      - name: Configure automatic debug signing and import resources
+        run: |
+          godot --version
+          if [[ "${{ inputs.renderer }}" == Mobile ]]; then
+            sed -i 's/"gl_compatibility"/"mobile"/g' project.godot
+          fi
+          bash Tools/android.sh
+          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          ! grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"
+      - name: Test navigation and gameplay
+        run: |
+          set -euo pipefail
+          for suite in routes reach gameplay keeper endings; do
+            timeout 180 godot --headless --fixed-fps 60 --path . --script "tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
+            if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/$suite.log"; then exit 1; fi
+          done
+      - name: Export and verify offline test APK
+        if: ${{ !inputs.release }}
+        run: |
+          godot --headless --path . --export-debug Android dist/Grandpa-0.3.0.apk
+          bash Tools/verify.sh
+      - name: Export and sign production APK
+        if: inputs.release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+        run: bash Tools/release.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Grandpa-APK
-          path: dist/Grandpa-0.1.apk
-      - name: Publish prototype release
+          name: Grandpa-0.3.0
+          path: |
+            dist/Grandpa-0.3.0.apk
+            dist/Grandpa-0.3.0.apk.sha256
+          if-no-files-found: error
+  publish:
+    needs: [android, device]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Grandpa-0.3.0
+          path: dist
+      - name: Publish APK and checksum
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.release && 'release' || 'debug' }}
         run: |
-          TAG="android-0.1-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" dist/Grandpa-0.1.apk --title "Grandpa Android 0.1 (build ${GITHUB_RUN_NUMBER})" --notes "Offline Android prototype. Debug-signed; reinstall may be needed for subsequent builds." --prerelease
+          cd dist
+          sha256sum -c Grandpa-0.3.0.apk.sha256
+          args=()
+          if [[ "$CHANNEL" == debug ]]; then args+=(--prerelease); fi
+          gh release create "godot-0.3.0-$CHANNEL-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" Grandpa-0.3.0.apk Grandpa-0.3.0.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${args[@]}" \
+            --title "Grandpa: No Escape 0.3.0 · Godot · $CHANNEL" \
+            --notes "NEXUS PRODUCTION · Offline APK · ARM64 and ARMv7. A signing certificate change may require uninstalling the old build and losing local saves."
+
+  device:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Grandpa-0.3.0
+          path: dist
+      - name: Check emulator acceleration
+        id: kvm
+        run: |
+          if [[ -c /dev/kvm ]]; then
+            sudo chown "$(id -un)" /dev/kvm
+            echo "available=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "No KVM on this runner. Emulator test skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Start offline Android test
+        if: steps.kvm.outputs.available == 'yes'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash Tools/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.kvm.outputs.available == 'yes'
+        with:
+          name: Android-smoke
+          path: smoke
